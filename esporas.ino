@@ -146,14 +146,13 @@ void __not_in_flash_func(audio_isr)() {
     }
   }
 
-  // +1 dB before the limiter; with the 508 output scale a note is ~2.4 dB
-  // louder than at 1.0 / 430. A single note, even accented, stays under 0.9.
-  mix *= 1.12f;
-  // gentle limiter above 0.9 (three loud notes can stack), ceiling 1.0
+  // Output level: back to the original 430 scale (JKO 2026-11-18: the +2.4 dB
+  // version, 508 and x1.12, ran too hot into his Eurorack mixer and it
+  // saturated a little). Gentle limiter above 0.8 (three loud notes can stack).
   float a = fabsf(mix);
-  if (a > 0.9f) {
-    float over = a - 0.9f;
-    float lim = 0.9f + over / (1.0f + over * 10.0f);
+  if (a > 0.8f) {
+    float over = a - 0.8f;
+    float lim = 0.8f + over / (1.0f + over * 4.0f);
     mix = mix < 0.0f ? -lim : lim;
   }
   float lev = g_level;
@@ -162,7 +161,7 @@ void __not_in_flash_func(audio_isr)() {
 
   if (mix > 1.0f) mix = 1.0f;
   if (mix < -1.0f) mix = -1.0f;
-  pwm_set_chan_level(sliceAudio, PWM_CHAN_B, (uint16_t)(mix * 508.0f + 512.0f));
+  pwm_set_chan_level(sliceAudio, PWM_CHAN_B, (uint16_t)(mix * 430.0f + 512.0f));
 }
 
 static void setup_audio() {
