@@ -9,7 +9,7 @@ Este firmware convierte el Melon en un instrumento con doce sonidos de Esporas: 
 | **IN1** | Toca una nota. |
 | **IN2** | En los sonidos con dos instrumentos toca el segundo, con la misma fuerza y el mismo volumen que IN1 (ver la tabla de sonidos). En los demás toca una nota acentuada: más fuerte y más brillante. |
 | **P3 + CV** | La nota. El CV toca melodías (1V/oct) y P3 transpone. |
-| **P1** | La fuerza del golpe. A la izquierda suave y oscuro, a la derecha fuerte y brillante. |
+| **P1** | La fuerza del golpe, sobre todo como timbre: a la izquierda suave y oscuro, a la derecha brillante y con más ataque. El volumen cambia poco, unos 3 dB en todo el recorrido. |
 | **P2** | El largo de las notas. A la izquierda muy cortas, a la derecha largas. Cambia también las notas que ya están sonando. |
 | **Botón corto** (menos de 2 segundos) | Pasa al sonido siguiente. |
 | **Botón largo** (entre 2 y 5 segundos) | Vuelve al sonido anterior. Desde los 2 segundos el LED se pone blanco suave. |

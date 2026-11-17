@@ -929,11 +929,12 @@ struct Voice {
       u.setDecay(decayMul);
       w[nSub++] = ws[k];
     }
-    // level follows the strike up to 1.5. In a single sound unaccented notes sit
-    // 0.9 dB lower, so with the accent's extra strength an IN2 note is ~3 dB over
-    // an IN1 note. In a pair the accent is only the change of instrument: both
-    // notes get the same strike and the same level.
-    amp = (0.3f + 0.7f * fminf(1.0f, v / 1.5f)) * ((accent && !useB) ? 1.0f : 0.9f);
+    // P1 is mostly timbre (JKO 2026-11-18: it is always a knob, no CV): the level
+    // moves only ~3 dB over the whole travel (0.7..1.0 up to strike 1.5). In a
+    // single sound unaccented notes sit at x0.8, so an IN2 accent (+0.6 strike,
+    // x1.0) is ~3 dB over an IN1 note at the centre. In a pair the accent is only
+    // the change of instrument: both notes get the same strike and level.
+    amp = (0.7f + 0.3f * fminf(1.0f, v / 1.5f)) * ((accent && !useB) ? 1.0f : 0.8f);
     amp *= orgLevel;
     level = 1.0f;
     n = 0;

@@ -14,7 +14,7 @@ POT3+CV  A2       Pitch, read at each trigger: CV 1V/oct, POT3 transposes
                   scale of the sound (as in Esporas, root C), semitones
                   (chromatic) or free (not quantised).
 POT1     A0       Strike strength, read at each trigger. Centre = the bank's
-                  reference strike; it changes timbre as well as level.
+                  reference strike; mostly timbre, the level moves ~3 dB.
 POT2     A1       Decay, x0.02 (muted, ~40 ms) to x1 (the bank's decay, ~1.5 s);
                   centre ~0.2 s. It also acts on ringing notes
 IN1      GPIO7    Trigger
