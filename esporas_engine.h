@@ -207,6 +207,9 @@ static const BuzzCfg BUZZ_MACH = {0.14f, 1.4f, 3300.0f, 0.96f, 5200.0f, 0.97f, t
 #ifndef PIZZ_EDGE_DB
 #define PIZZ_EDGE_DB 5.0f
 #endif
+#ifndef PIZZ_MIN_DECAY
+#define PIZZ_MIN_DECAY 0.12f
+#endif
 #ifndef PIZZ_NASAL
 #define PIZZ_NASAL 0  // nasal zone + two-stage fundamental (on test)
 #endif
@@ -703,6 +706,9 @@ struct Sub {
   }
 
   void setDecay(float mul) {
+    // pizzicato: P2 starts at x0.12 (~120 ms) instead of x0.02 (JKO 2026-11-18:
+    // the far left was far too short); the rest of the travel is spread up to x1
+    if (eng == PIZZ) mul = PIZZ_MIN_DECAY + (1.0f - PIZZ_MIN_DECAY) * (mul - 0.02f) / 0.98f;
     for (int i = 0; i < nStr; i++) str[i].setDecay(mul);
     for (int i = 0; i < nModes; i++) {
       Mode& m = modes[i];
