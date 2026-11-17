@@ -87,6 +87,12 @@ struct Peak {
     a1 = -2.0f * c / a0; a2 = (1.0f - al / A) / a0;
     x1 = x2 = y1 = y2 = 0.0f;
   }
+  void setHP(float sr, float f0, float Q) {  // 2nd-order high-pass, same structure
+    float w0 = 2.0f * PI_F * f0 / sr, al = sinf(w0) / (2.0f * Q), c = cosf(w0), a0 = 1.0f + al;
+    b0 = (1.0f + c) * 0.5f / a0; b1 = -(1.0f + c) / a0; b2 = b0;
+    a1 = -2.0f * c / a0; a2 = (1.0f - al) / a0;
+    x1 = x2 = y1 = y2 = 0.0f;
+  }
   ESP_FAST inline float run(float x) {
     float y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
     x2 = x1; x1 = x; y2 = y1; y1 = y;
@@ -100,6 +106,7 @@ struct Peak {
 struct KsString {
   float* buf;
   int N, idx, wait;
+  int fadeN, fadeI;  // fade-in for a string that starts late (its loop starts mid-wave)
   float f, rho, t60, gain, apC, apX1, apY1;
   bool bypass;  // added after the body filters (santur's sympathetic halo)
 
@@ -133,8 +140,26 @@ struct KsString {
     gain = g;
     idx = 0;
     wait = (int)lrintf(fmaxf(0.0f, delayMs) * sr / 1000.0f);
+    fadeN = wait > 0 ? (int)lrintf(sr * 0.002f) : 0;
+    fadeI = 0;
     setDecay(1.0f);
     return N;
+  }
+  // a wide fingertip: round the initial shape with two circular box filters
+  // of width frac * N (fewer high harmonics from the first sample)
+  void soften(float frac) {
+    int w = (int)lrintf(frac * N);
+    if (N == 0 || w < 2) return;
+    static float tmp[KS_MAX];
+    for (int pass = 0; pass < 2; pass++) {
+      float acc = 0.0f;
+      for (int i = 0; i < w; i++) acc += buf[i];
+      for (int i = 0; i < N; i++) {
+        tmp[(i + w / 2) % N] = acc / w;
+        acc += buf[(i + w) % N] - buf[i];
+      }
+      for (int i = 0; i < N; i++) buf[i] = tmp[i];
+    }
   }
   void setDecay(float mul) { if (N) rho = powf(10.0f, -3.0f / (fmaxf(0.05f, t60 * mul) * f)); }
   ESP_FAST inline float run() {
@@ -146,6 +171,7 @@ struct KsString {
     apX1 = x; apY1 = y;
     buf[idx] = y;
     idx = nx;
+    if (fadeI < fadeN) { float t = (float)fadeI++ / fadeN; return cur * gain * t * t * (3.0f - 2.0f * t); }
     return cur * gain;
   }
 };
@@ -156,16 +182,68 @@ static const BuzzCfg BUZZ_NYEN = {0.08f, 8.0f, 4200.0f, 0.97f, 6800.0f, 0.97f, t
 static const BuzzCfg BUZZ_MIR  = {0.10f, 1.1f, 1900.0f, 0.90f, 3100.0f, 0.93f, false};
 static const BuzzCfg BUZZ_MACH = {0.14f, 1.4f, 3300.0f, 0.96f, 5200.0f, 0.97f, true};
 
+// Organic variation, the signature of Esporas: no two strikes are the same.
+// Per note: strike strength (timbre) +-ORG_VEL, level 0..-ORG_LEVEL (0 to -2 dB),
+// overtone balance +-ORG_PARC (where the finger or mallet lands), pluck point
+// +-ORG_POS and nail noise +-ORG_NAIL on strings, and a start 0..ORG_TIME_MS late.
+#ifndef ORG_VEL
+#define ORG_VEL 0.08f
+#endif
+#ifndef ORG_LEVEL
+#define ORG_LEVEL 0.22f
+#endif
+#ifndef ORG_PARC
+#define ORG_PARC 0.20f
+#endif
+#ifndef ORG_POS
+#define ORG_POS 0.06f
+#endif
+#ifndef ORG_NAIL
+#define ORG_NAIL 0.25f
+#endif
+#ifndef ORG_TIME_MS
+#define ORG_TIME_MS 3.0f
+#endif
+#ifndef PIZZ_EDGE_DB
+#define PIZZ_EDGE_DB 5.0f
+#endif
+#ifndef PIZZ_NASAL
+#define PIZZ_NASAL 0  // nasal zone + two-stage fundamental (on test)
+#endif
+#ifndef PIZZ_NASAL_HZ
+#define PIZZ_NASAL_HZ 1050.0f
+#endif
+#ifndef PIZZ_NASAL_DB
+#define PIZZ_NASAL_DB 12.0f
+#endif
+#ifndef PIZZ_VIB_CENTS
+#define PIZZ_VIB_CENTS 0.0f  // left-hand vibrato, cents (0 = off; on test)
+#endif
+#ifndef PIZZ_GLIDE
+#define PIZZ_GLIDE 6.0f
+#endif
+#ifndef PIZZ_ONSET_MS
+#define PIZZ_ONSET_MS 10.0f
+#endif
+#ifndef PIZZ_THUMP
+#define PIZZ_THUMP 0.0f
+#endif
+#ifndef BUZZ_BOOST
+#define BUZZ_BOOST 4.0f
+#endif
+#ifndef BUZZ_CEIL
+#define BUZZ_CEIL 0.15f
+#endif
 struct Buzz {
   float th, g, b1, b2, s1, d1, d2, s2, p1, p2, q1, q2, gate;
-  bool above, sparse;
-  void init(float sr, float amt, const BuzzCfg& c) {
+  bool above, sparse, soft;  // soft: the accent's louder buzz gets a soft ceiling
+  void init(float sr, float amt, const BuzzCfg& c, float boost = 1.0f) {
     th = c.th * (1.15f - amt * 0.5f);
-    g = amt * c.gain;
+    g = amt * c.gain * boost;
     float w1 = 2.0f * PI_F * c.f1 / sr, w2 = 2.0f * PI_F * c.f2 / sr;
     b1 = 2.0f * c.r1 * cosf(w1); b2 = -c.r1 * c.r1; s1 = sinf(w1);
     d1 = 2.0f * c.r2 * cosf(w2); d2 = -c.r2 * c.r2; s2 = sinf(w2);
-    p1 = p2 = q1 = q2 = 0.0f; gate = 1.0f; above = false; sparse = c.sparse;
+    p1 = p2 = q1 = q2 = 0.0f; gate = 1.0f; above = false; sparse = c.sparse; soft = boost > 1.0f;
   }
   ESP_FAST inline float run(float s, Rng& r) {
     float a = fabsf(s), x = 0.0f;
@@ -178,7 +256,9 @@ struct Buzz {
     } else above = false;
     float ya = x + b1 * p1 + b2 * p2; p2 = p1; p1 = ya;
     float yb = x + d1 * q1 + d2 * q2; q2 = q1; q1 = yb;
-    return s + (ya * s1 + yb * s2) * g;
+    float z = (ya * s1 + yb * s2) * g;
+    if (soft) z = BUZZ_CEIL * tanhf(z * (1.0f / BUZZ_CEIL));
+    return s + z;
   }
 };
 
@@ -208,7 +288,7 @@ struct Sub {
   float* mem;
   int memLeft;
 
-  Peak peaks[4];
+  Peak peaks[6];
   int nPeaks;
   bool hasMellow;
   float mz, mFc0, mFc1, mE, mDecay16, mA;
@@ -218,6 +298,10 @@ struct Sub {
   float wbuf[WARP_LEN];
   int wIdx;
   float lag, glideC, glideE, glideK, bendC, bendT, bendW;
+  // left-hand vibrato (pizzicato): the fingertip that stops the string rocks in
+  // place; it starts after the pluck and slows down as the note dies
+  bool vibOn;
+  float vibPh, vibR0, vibR1, vibDepth, vibDelay, vibCents, vibAmp;
   bool accent;
 
   bool hasBuzz;
@@ -243,6 +327,7 @@ struct Sub {
 
   void addMode(float f, float g, float tRel, uint8_t kind) {
     if (nModes >= MAX_MODES || f > sr * 0.45f || f <= 0.0f || g <= 0.0f) return;
+    if (kind == OVER) g *= 1.0f + ORG_PARC * rng.bip();  // organic: overtone balance
     Mode& m = modes[nModes++];
     float w = 2.0f * PI_F * f / sr;
     m.cw = cosf(w);
@@ -250,6 +335,11 @@ struct Sub {
     m.t60 = tRel * NOTE_SEC * (kind == OVER ? overtoneT() : 1.0f);
     m.kind = kind;
     m.y1 = m.y2 = 0.0f;
+    // coefficients right away: a warp lookahead may run source() before
+    // setDecay (the pizzicato is the first modal engine with a warp)
+    float r = expf(-6.91f / (m.t60 * sr));
+    m.a1 = 2.0f * r * m.cw;
+    m.a2 = -r * r;
   }
   void makeBurst(float sec, float cut) {
     cut = fminf(1.9f, cut);
@@ -265,6 +355,8 @@ struct Sub {
   KsString* addString(float f, float pos, float bright, float t60, float g, float det, float noise, float delayMs) {
     if (nStr >= MAX_STR) return nullptr;
     KsString& s = str[nStr];
+    pos *= 1.0f + ORG_POS * rng.bip();      // organic: pluck point
+    noise *= 1.0f + ORG_NAIL * rng.bip();   // organic: fingertip or nail
     int used = s.init(rng, mem, memLeft, sr, f, pos, clampf(bright, 0.0f, 1.0f), t60, g, det, noise, delayMs);
     if (!used) return nullptr;
     mem += used; memLeft -= used; nStr++;
@@ -379,10 +471,10 @@ struct Sub {
     likembeModes();
     satDrv = 1.35f + 0.5f * 0.5f; satNrm = tanhf(satDrv);
     float rPres = hash01(freq * 0.7), rLen = hash01(freq * 1.31), rAmt = hash01(freq * 2.17);
-    latOn = rPres > 0.32f;  // about two notes in three carry the tins
-    latAmt = (1.5f + tC * 2.6f) * (0.55f + rAmt * 0.9f);
+    latOn = accent || rPres > 0.32f;  // about two notes in three carry the tins; accents always
+    latAmt = (1.5f + tC * 2.6f) * (0.55f + rAmt * 0.9f) * (accent ? 1.5f : 1.0f);
     latEa = 1.0f; latKa = expf(-1.0f / (0.008f * sr));
-    latEd = 1.0f; latKd = expf(-1.0f / (((0.16f + tC * 0.4f) * (0.5f + rLen * 1.5f)) * sr));
+    latEd = 1.0f; latKd = expf(-1.0f / (((0.16f + tC * 0.4f) * (0.5f + rLen * 1.5f)) * (accent ? 1.6f : 1.0f) * sr));
     lat[0].set(sr, 3300.0f, 0.975f); lat[1].set(sr, 5600.0f, 0.975f); lat[2].set(sr, 7800.0f, 0.975f);
     latAbove = false; latGate = 1.0f;
   }
@@ -407,7 +499,7 @@ struct Sub {
     peaks[nPeaks++].set(sr, 300.0f, 1.0f, 3.0f * bod);
     trN = (int)lrintf(sr * 0.030f);
     lp = 0.0f;
-    hasBuzz = true; buzz.init(sr, 0.15f, BUZZ_MIR);
+    hasBuzz = true; buzz.init(sr, accent ? 0.6f : 0.15f, BUZZ_MIR, accent ? BUZZ_BOOST : 1.0f);  // accent: the membrane wakes up
   }
   void setupRonroco(float f, float a, float b, float c) {
     float bright = 0.36f + a * 0.48f + 0.10f + (vel - 1.0f) * 0.30f;
@@ -498,20 +590,69 @@ struct Sub {
                 0.24f * (0.8f + b * 0.4f), det[k], 0.5f * nz, fmaxf(0.0f, strum));
     }
   }
+  // Pizzicato as a harmonic modal engine: one resonator per harmonic, each with
+  // its own level and decay. Calibrated on the soft pizzicatos JKO marked in a
+  // recording (0.28, 13.26, 13.50, 14.30 s): in a real string box every
+  // harmonic dies at its own rate (the body radiates some regions faster), and
+  // that uneven decay is what a Karplus-Strong string could not do.
+  // Level by harmonic number (fingertip excitation, dB, mean of the references)
+  // and decay by absolute frequency (body, dB/s, smoothed from the references).
+  static float pizzRate(float f) {
+    // dB/s over the first 20 dB of each harmonic. Above 600 Hz from pizzicato3
+    // (violin E5): most partials ring 60-170 dB/s, some body regions die fast
+    // (~2 kHz, ~3.3 kHz, ~5.9 kHz). Below 600 Hz from the first recording.
+    static const float F[] = {60, 150, 270, 530, 659, 1317, 1976, 2634, 3293, 3952, 4610, 5269, 5927, 6586, 9000};
+    static const float R[] = {50, 55, 65, 65, 61, 60, 350, 146, 300, 169, 141, 110, 350, 220, 300};
+    const int n = sizeof(F) / sizeof(F[0]);
+    if (f <= F[0]) return R[0];
+    for (int i = 1; i < n; i++)
+      if (f < F[i]) {
+        float t = logf(f / F[i - 1]) / logf(F[i] / F[i - 1]);
+        return R[i - 1] + (R[i] - R[i - 1]) * t;
+      }
+    return R[n - 1];
+  }
   void setupPizz() {
-    const float a = 0.5f, b = 0.5f;
-    float bright = 0.28f + a * 0.30f + ksBright();
-    float t60 = fmaxf(0.5f, fminf(NOTE_SEC * 0.95f, 1.7f * powf(300.0f / freq, 0.3f))) * ksT60();
-    addString(freq, 0.24f - a * 0.05f, bright, t60, 0.62f, 0.0f, (0.03f + a * 0.05f) * ksNoise(), 0.0f);
+    // levels in the first 30 ms of the attack, from pizzicato3.mp3 (violin E5,
+    // strikes at 0.28, 1.32, 2.30, 6.20 s; JKO 2026-11-17): bright, the high
+    // partials ring almost as long as the fundamental
+    static const float LVL[18] = {0.0f, -3.0f, -20.0f, -9.0f, -13.0f, -22.0f, -28.0f, -27.0f, -38.0f,
+                                  -49.0f, -52.0f, -55.0f, -53.0f, -56.0f, -61.0f, -63.0f, -66.0f, -70.0f};
+    // Nasal body zone (JKO, strike at 0.28 s): partials that land near ~1.05 kHz
+    // stay up (-25..-30 dB for 200-300 ms) and waver, like the resonance heard
+    // when these strings are bowed. (A twin partial a few Hz away for roughness
+    // was tried and removed: it sounded like a partial outside the note.)
+    for (int k = 1; k <= 14; k++) {  // 15-18 sit at -60 dB or lower: not worth their cost
+      float fk = freq * k;
+      if (fk > 6000.0f) break;  // exact harmonics (a detune per partial made the attack sound airy)
+      float lz = log2f(fk / PIZZ_NASAL_HZ) / 0.22f;
+      float nas = (PIZZ_NASAL && k > 1) ? expf(-lz * lz) : 0.0f;  // 0..1, how deep in the nasal zone
+      float lvl = LVL[k - 1] + (k > 1 ? (vel - 1.0f) * 4.0f * (k - 1) / 7.0f : 0.0f);  // harder strike: brighter
+      lvl += PIZZ_NASAL_DB * nas;
+      if (k >= 5) lvl += PIZZ_EDGE_DB;  // the pluck's edge: they must sound inside the 12 ms onset
+      float rate = pizzRate(fk) * (1.0f - 0.75f * nas) * ((PIZZ_NASAL && k == 1) ? 0.6f : 1.0f) * (1.0f + 0.12f * rng.bip());  // dB/s; the fundamental's tail is slow
+      float t60 = 60.0f / rate, g = powf(10.0f, lvl / 20.0f);
+      addMode(fk, g, t60 / NOTE_SEC, k == 1 ? FUND : OVER);
+      if (PIZZ_NASAL && k == 1)  // two-stage fundamental: a quick first drop of ~8 dB, then the slow tail
+        addMode(fk, g * 1.5f, (60.0f / 260.0f) / NOTE_SEC, FUND);
+    }
+    // clean excitation: a short smooth pulse (a noise burst gave each harmonic a
+    // random level and an airy attack); the fingertip is the 12 ms onset below
+    burstLen = 6;
+    for (int i = 0; i < burstLen; i++) exc[i] = 0.5f - 0.5f * cosf(2.0f * PI_F * (i + 1) / (burstLen + 1));
     trN = (int)lrintf(sr * 0.014f);
-    float body = 0.7f + b * 0.6f;
-    peaks[nPeaks++].set(sr, 300.0f, 1.0f, 3.0f * body);
-    peaks[nPeaks++].set(sr, 460.0f, 1.1f, 2.5f * body);
-    peaks[nPeaks++].set(sr, 900.0f, 0.8f, 1.5f * body);
-    peaks[nPeaks++].set(sr, 1400.0f, 1.2f, -3.0f);
-    float fc = clampf(freq * 6.0f, 2600.0f, 4200.0f);
-    setMellow(fc * 1.3f, fc, 0.08f);
-    onsetN = (int)lrintf(sr * 0.0035f);
+    // the box hardly radiates the lowest fundamentals (cello / double bass)
+    peaks[nPeaks++].setHP(sr, 150.0f, 0.6f);
+    peaks[nPeaks++].setHP(sr, 150.0f, 0.6f);
+    onsetN = (int)lrintf(sr * PIZZ_ONSET_MS / 1000.0f);  // fingertip: 10-20 ms rise measured
+    // gut string pulled by the finger: starts a few cents sharp and settles
+    setWarp(PIZZ_GLIDE * (0.7f + 0.3f * vel), 0.06f, 0.0f);
+    vibOn = PIZZ_VIB_CENTS > 0.0f;
+    vibPh = 0.0f; vibCents = 0.0f; vibAmp = 1.0f;
+    vibR0 = 5.5f + 1.5f * rng.uni();                        // Hz at the start
+    vibR1 = 2.5f + 1.0f * rng.uni();                        // Hz it slows down to
+    vibDepth = PIZZ_VIB_CENTS * (0.6f + 0.6f * rng.uni());  // cents
+    vibDelay = 0.07f + 0.09f * rng.uni();                   // s after the pluck
   }
   void setupSantur() {
     const float a = 0.5f, b = 0.45f, c = 0.5f;
@@ -533,7 +674,7 @@ struct Sub {
              float gain1, float gain2, bool acc = false) {
     sr = sampleRate; eng = engine; freq = f; vel = v; rng.s = seed; accent = acc;
     n = ns = 0; nModes = nStr = nPeaks = 0; burstLen = 0; onsetN = 0; trN = 0;
-    hasMellow = hasWarp = hasBuzz = latOn = false;
+    hasMellow = hasWarp = hasBuzz = latOn = vibOn = false;
     satDrv = 0.0f; byp = 0.0f; lastA = 0.0f; lp = 0.0f;
     mem = arena; memLeft = arenaLeft;
     n1 = gain1; n2 = gain2;
@@ -575,6 +716,12 @@ struct Sub {
   // ── audio ─────────────────────────────────────────────────────────────────
   ESP_FAST float source() {
     float s = 0.0f;
+    // drop trailing modes once they are silent (the pizzicato's high partials
+    // die within ~150 ms; this keeps its cost high only in the attack)
+    if (nModes > 1 && (ns & 255) == 255 && ns > burstLen) {
+      Mode& last = modes[nModes - 1];
+      if (fabsf(last.y1) + fabsf(last.y2) < 1e-6f) nModes--;
+    }
     if (nModes) {
       float x = (ns < burstLen) ? exc[ns] : 0.0f;
       for (int i = 0; i < nModes; i++) {
@@ -612,7 +759,8 @@ struct Sub {
       case SANTUR:
         return rng.bip() * 0.10f * (0.5f + vel * 0.5f) * (1.0f - (float)n / trN);
       case PIZZ:
-        return sinf(2.0f * PI_F * 300.0f * n / sr) * expf(-n / (sr * 0.003f)) * 0.55f * (0.6f + vel * 0.4f);
+        // the fingertip's soft contact, fused with the string (no separate knock)
+        return sinf(2.0f * PI_F * 300.0f * n / sr) * expf(-n / (sr * 0.003f)) * PIZZ_THUMP * (0.6f + vel * 0.4f);
       default:
         return 0.0f;
     }
@@ -648,12 +796,23 @@ struct Sub {
         float t = (float)n / sr - bendT;
         cents += bendC * expf(-(t * t) / (bendW * bendW));
       }
+      if (vibOn && (n & 15) == 0) {
+        float t = (float)n / sr;
+        float rate = vibR1 + (vibR0 - vibR1) * expf(-t / 0.5f);  // slows down
+        vibPh += 2.0f * PI_F * rate * 16.0f / sr;
+        float on = t < vibDelay ? 0.0f : fminf(1.0f, (t - vibDelay) / 0.2f);  // eases in
+        float env = on * expf(-t / 1.2f);                                    // fades with the note
+        vibCents = vibDepth * env * sinf(vibPh);
+        vibAmp = 1.0f + 0.06f * env * sinf(vibPh + 0.6f);  // timbre/level moves with it (< 1 dB)
+      }
+      if (vibOn) cents += vibCents;
       lag -= cents * 0.000577623f;  // rate - 1 for small cent values
       if (lag < 1.0f) lag = 1.0f;
     } else {
       s = source();
     }
     s += attack();
+    if (vibOn) s *= vibAmp;
     s *= n1;
     lastA = s;
     for (int i = 0; i < nPeaks; i++) s = peaks[i].run(s);
@@ -719,11 +878,16 @@ struct Voice {
   int wait;  // samples of silence before the note starts (strum)
   float arena[ARENA];
 
-  // accent: in a pair, play the second instrument (same strike strength)
+  // accent: in a pair, play the second instrument (same strike and level)
   void noteOn(float sampleRate, uint8_t sound, float f, float v, bool accent, uint32_t seed, float decayMul,
               const GainTable& tab) {
     sr = sampleRate;
     const Sound& s = SOUNDS[sound];
+    // organic: this strike's own strength, level and timing
+    Rng org; org.s = seed ^ 0xA5A5F00Du;
+    v = clampf(v * (1.0f + ORG_VEL * org.bip()), 0.0f, 2.0f);
+    float orgLevel = 1.0f - ORG_LEVEL * org.uni();  // only down (0..-2 dB): no new peaks
+    int orgWait = (int)(org.uni() * ORG_TIME_MS * sampleRate / 1000.0f);
     bool useB = accent && s.b != NO_ENGINE;
     uint8_t engs[2] = {(uint8_t)(useB ? NO_ENGINE : s.a), (uint8_t)(useB ? s.b : NO_ENGINE)};
     float ws[2] = {1.0f, 1.0f};
@@ -744,11 +908,16 @@ struct Voice {
         float pk = 0.0f;
         int len = (int)(sr * fmaxf(0.025f, 1.5f / f));  // at least 1.5 periods
         for (int i = 0; i < len; i++) pk = fmaxf(pk, fabsf(u.source()));
+        // with a warp, start() already ran the first WARP_LOOK samples into
+        // wbuf: the strike's highest peak is there
+        if (u.hasWarp) for (int i = 0; i < WARP_LOOK; i++) pk = fmaxf(pk, fabsf(u.wbuf[i]));
         float g = 0.8f / fmaxf(pk, 1e-6f);
+        // pizzicato: the body's high-pass thins the low notes; lift them part way back
+        if (engs[k] == PIZZ && f < 200.0f) g *= fminf(2.0f, powf(200.0f / f, 0.8f));
         if (usesN1(engs[k])) g1 = g; else g2 = g;
         if (engs[k] == MBIRA) {
           // the tins are drawn per note, so the final level is measured too
-          u.start(sr, engs[k], f, v, sd, arena + used, ARENA - used, g1, 1.0f);
+          u.start(sr, engs[k], f, v, sd, arena + used, ARENA - used, g1, 1.0f, accent);
           u.setDecay(decayMul);
           pk = 0.0f;
           for (int i = 0; i < len; i++) pk = fmaxf(pk, fabsf(u.process()));
@@ -760,12 +929,15 @@ struct Voice {
       u.setDecay(decayMul);
       w[nSub++] = ws[k];
     }
-    // level follows the strike up to 1.5; unaccented notes sit 0.9 dB lower, so
-    // with the accent's extra strength an IN2 note is ~3 dB over an IN1 note
-    amp = (0.3f + 0.7f * fminf(1.0f, v / 1.5f)) * (accent ? 1.0f : 0.9f);
+    // level follows the strike up to 1.5. In a single sound unaccented notes sit
+    // 0.9 dB lower, so with the accent's extra strength an IN2 note is ~3 dB over
+    // an IN1 note. In a pair the accent is only the change of instrument: both
+    // notes get the same strike and the same level.
+    amp = (0.3f + 0.7f * fminf(1.0f, v / 1.5f)) * ((accent && !useB) ? 1.0f : 0.9f);
+    amp *= orgLevel;
     level = 1.0f;
     n = 0;
-    wait = 0;
+    wait = orgWait;
   }
   void setDecay(float mul) { for (int k = 0; k < nSub; k++) sub[k].setDecay(mul); }
   ESP_FAST float process() {

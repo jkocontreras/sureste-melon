@@ -18,8 +18,9 @@ POT1     A0       Strike strength, read at each trigger. Centre = the bank's
 POT2     A1       Decay, x0.02 (muted, ~40 ms) to x1 (the bank's decay, ~1.5 s);
                   centre ~0.2 s. It also acts on ringing notes
 IN1      GPIO7    Trigger
-IN2      GPIO0    Second trigger, accented: +0.6 strike strength, about 3 dB louder
-                  than IN1 notes; in a pair it plays the second instrument.
+IN2      GPIO0    Second trigger. Pairs: second instrument, same strike and level.
+                  Single sounds: accented, +0.6 strike strength, about 3 dB louder
+                  than IN1 notes.
                   IN1 and IN2 together (IN2 up to 5 ms early) play two notes; in
                   gamelan and guitarron the IN2 note follows 18 ms later, like a
                   strum, in the other sounds both start together.
@@ -145,11 +146,14 @@ void __not_in_flash_func(audio_isr)() {
     }
   }
 
-  // gentle limiter above 0.8 (three loud notes can stack)
+  // +1 dB before the limiter; with the 508 output scale a note is ~2.4 dB
+  // louder than at 1.0 / 430. A single note, even accented, stays under 0.9.
+  mix *= 1.12f;
+  // gentle limiter above 0.9 (three loud notes can stack), ceiling 1.0
   float a = fabsf(mix);
-  if (a > 0.8f) {
-    float over = a - 0.8f;
-    float lim = 0.8f + over / (1.0f + over * 4.0f);
+  if (a > 0.9f) {
+    float over = a - 0.9f;
+    float lim = 0.9f + over / (1.0f + over * 10.0f);
     mix = mix < 0.0f ? -lim : lim;
   }
   float lev = g_level;
@@ -158,7 +162,7 @@ void __not_in_flash_func(audio_isr)() {
 
   if (mix > 1.0f) mix = 1.0f;
   if (mix < -1.0f) mix = -1.0f;
-  pwm_set_chan_level(sliceAudio, PWM_CHAN_B, (uint16_t)(mix * 430.0f + 512.0f));
+  pwm_set_chan_level(sliceAudio, PWM_CHAN_B, (uint16_t)(mix * 508.0f + 512.0f));
 }
 
 static void setup_audio() {
@@ -300,8 +304,10 @@ static void play_note(bool in1, bool in2) {
   else if (g_pitchMode == PM_CHROMATIC) freq = 440.0f * powf(2.0f, (roundf(midi) - 69.0f) / 12.0f);
   else freq = 440.0f * powf(2.0f, (midi - 69.0f) / 12.0f);  // free
   int a = in1 ? prepare_note(freq, vel, false) : -1;
-  int b = in2 ? prepare_note(freq, fminf(2.0f, vel + 0.6f), true) : -1;
-  if (a >= 0 && b >= 0) voices[b].wait = (int)(FS * strumMs(g_instr) / 1000.0f);
+  // pairs: IN2 changes instrument, no extra strength; single sounds: +0.6
+  bool pair = esp::SOUNDS[g_instr].b != esp::NO_ENGINE;
+  int b = in2 ? prepare_note(freq, pair ? vel : fminf(2.0f, vel + 0.6f), true) : -1;
+  if (a >= 0 && b >= 0) voices[b].wait += (int)(FS * strumMs(g_instr) / 1000.0f);
   release_notes(a, b);
 }
 

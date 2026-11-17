@@ -7,7 +7,7 @@ Este firmware convierte el Melon en un instrumento con doce sonidos de Esporas: 
 | Control | Qué hace |
 |---|---|
 | **IN1** | Toca una nota. |
-| **IN2** | Toca una nota acentuada: más fuerte y más brillante. En algunos sonidos toca un segundo instrumento (ver la tabla de sonidos). |
+| **IN2** | En los sonidos con dos instrumentos toca el segundo, con la misma fuerza y el mismo volumen que IN1 (ver la tabla de sonidos). En los demás toca una nota acentuada: más fuerte y más brillante. |
 | **P3 + CV** | La nota. El CV toca melodías (1V/oct) y P3 transpone. |
 | **P1** | La fuerza del golpe. A la izquierda suave y oscuro, a la derecha fuerte y brillante. |
 | **P2** | El largo de las notas. A la izquierda muy cortas, a la derecha largas. Cambia también las notas que ya están sonando. |
@@ -26,8 +26,8 @@ La nota y la fuerza se toman en el momento de cada golpe.
 | 2 | Gamelán | Campanas de Bali | Slendro |
 | 3 | Balafón | Golpe acentuado | Equiheptatónica |
 | 4 | Likembé | Golpe acentuado | Mayor |
-| 5 | Sanza | Golpe acentuado | Equiheptatónica |
-| 6 | Mbira | Golpe acentuado | Mayor |
+| 5 | Sanza | Golpe acentuado; aparece el zumbido de la membrana | Equiheptatónica |
+| 6 | Mbira | Golpe acentuado; las latitas suenan siempre, más fuertes y más largas | Mayor |
 | 7 | Ronroco | Charango (una octava arriba) | Pentatónica menor |
 | 8 | Kora | Golpe acentuado | Mayor |
 | 9 | Koto | La nota sube un semitono y vuelve | Hirajoshi |
