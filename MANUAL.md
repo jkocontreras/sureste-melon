@@ -1,0 +1,77 @@
+# Esporas para Melon
+
+Este firmware convierte el Melon en un instrumento con doce sonidos de Esporas: cuerdas pulsadas y percusiones afinadas. Cada golpe toca una nota, y las notas anteriores siguen sonando mientras se apagan. Pueden sonar hasta cuatro notas a la vez.
+
+## Controles
+
+| Control | Qué hace |
+|---|---|
+| **IN1** | Toca una nota. |
+| **IN2** | Toca una nota acentuada: más fuerte y más brillante. En algunos sonidos toca un segundo instrumento (ver la tabla de sonidos). |
+| **P3 + CV** | La nota. El CV toca melodías (1V/oct) y P3 transpone. |
+| **P1** | La fuerza del golpe. A la izquierda suave y oscuro, a la derecha fuerte y brillante. |
+| **P2** | El largo de las notas. A la izquierda muy cortas, a la derecha largas. Cambia también las notas que ya están sonando. |
+| **Botón corto** (menos de 2 segundos) | Pasa al sonido siguiente. |
+| **Botón largo** (entre 2 y 5 segundos) | Vuelve al sonido anterior. Desde los 2 segundos el LED se pone blanco suave. |
+| **Botón muy largo** (5 segundos) | Cambia el modo de afinación: escala del instrumento, cromática o libre. |
+| **OUT** | Salida de audio. |
+
+La nota y la fuerza se toman en el momento de cada golpe.
+
+## Sonidos
+
+| # | Sonido | Con IN2 | Escala |
+|---|---|---|---|
+| 1 | Handpan | Handpan con gu (más grave y resonante) | Kurd |
+| 2 | Gamelán | Campanas de Bali | Slendro |
+| 3 | Balafón | Golpe acentuado | Equiheptatónica |
+| 4 | Likembé | Golpe acentuado | Mayor |
+| 5 | Sanza | Golpe acentuado | Equiheptatónica |
+| 6 | Mbira | Golpe acentuado | Mayor |
+| 7 | Ronroco | Charango (una octava arriba) | Pentatónica menor |
+| 8 | Kora | Golpe acentuado | Mayor |
+| 9 | Koto | La nota sube un semitono y vuelve | Hirajoshi |
+| 10 | Guitarrón | Diablitos | Mayor |
+| 11 | Pizzicato | Golpe acentuado | Menor |
+| 12 | Santur | Golpe acentuado | Shur |
+
+Después del sonido 12 viene el 1, y antes del 1 está el 12.
+
+## IN1 e IN2 al mismo tiempo
+
+Si IN1 e IN2 llegan juntos suenan dos notas, una de cada entrada. En el gamelán y el guitarrón la segunda nota llega un poco después, como un rasgueo. En los demás sonidos llegan juntas.
+
+Un ejemplo con un divisor de clock: la salida rápida a IN1 y la lenta a IN2. Así algunas notas se doblan con el segundo instrumento.
+
+## Escalas
+
+Cada instrumento tiene su escala, la misma que usa en Esporas. Las notas que llegan por CV se ajustan a esa escala. Algunas escalas, como slendro, equiheptatónica y shur, tienen notas que no existen en el piano.
+
+Hay tres modos de afinación. Con el botón apretado 5 segundos se pasa al siguiente, en este orden:
+
+| Modo | Qué hace | Aviso |
+|---|---|---|
+| Escala | Las notas se ajustan a la escala del instrumento. | 2 parpadeos y 2 notas cortas |
+| Cromática | Las notas se ajustan a los semitonos (todas las notas del piano). | 1 parpadeo y 1 nota corta |
+| Libre | Las notas siguen el CV sin ajuste, con cualquier altura intermedia. Sirve para deslizar la altura o para afinaciones propias. | 3 parpadeos y 3 notas cortas |
+
+Después de libre se vuelve a escala.
+
+## LED
+
+Cada sonido tiene su color: handpan cian, gamelán magenta, balafón verde, likembé amarillo, sanza café, mbira gris, ronroco ámbar, kora rojo, koto violeta, guitarrón azul, pizzicato menta, santur blanco. El LED se ilumina con cada golpe.
+
+## Memoria
+
+El módulo recuerda el sonido y el modo de afinación al apagarlo.
+
+## Cargar el firmware
+
+1. Saca el Melon del rack o desconecta su alimentación. No conectes USB y rack al mismo tiempo.
+2. Mantén apretado el botón **B** de la placa y conecta el cable USB al computador.
+3. Aparece un disco nuevo. Copia ahí el archivo `esporas.uf2`.
+4. La placa se reinicia sola con el firmware nuevo.
+
+## Créditos
+
+Sonidos del banco de Esporas, de Joaquín Contreras Soto. Módulo Melon de wgd modular, basado en el MOD2 de HAGIWO. La salida de audio parte del firmware String Mouth, de s0ca.

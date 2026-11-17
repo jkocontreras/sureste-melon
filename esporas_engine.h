@@ -1,0 +1,784 @@
+// Esporas engines for Melon: real-time ports of the percussive voices of the
+// Esporas sound bank (Esporas/banco-sonidos.html, by Joaquín Contreras Soto).
+//
+// The bank renders every note offline into a 3.5 s buffer and normalises it to
+// a 0.8 peak. Here every voice runs sample by sample. The normalisation gains
+// come from a table measured offline with this same code (dev/calib.cpp writes
+// esporas_gains.h), indexed by engine, pitch and strike strength.
+//
+// With vel = 1 and decay = 1 an engine follows the bank's reference sound.
+// vel goes up to 2 (accent) and changes timbre as well as level: brighter excitation,
+// more upper partials, overtones that ring longer, more nail on the strings.
+//
+// Signal chain of one engine:
+//   source (modes and/or strings) -> pitch warp (glide/bend) -> + attack
+//   transient -> x n1 -> body filters -> onset ramp -> + late transient ->
+//   nonlinear stage (buzz, saturation, rattles) -> x n2
+// n1 is the bank's first normalisation for engines whose nonlinear stage
+// depends on level; n2 is the final one.
+//
+// Portable C++: compiles for the RP2350 and for the desktop harness in dev/.
+
+#pragma once
+#include <math.h>
+#include <stdint.h>
+#include <string.h>
+
+#ifndef ESP_FAST
+#define ESP_FAST
+#endif
+
+namespace esp {
+
+static const float PI_F = 3.14159265358979f;
+static const float NOTE_SEC = 3.5f;  // bank note length; modal T60s are relative to it
+static const int ARENA = 8192;       // string delay memory per voice (floats)
+static const int KS_MAX = 2048;      // longest string (~18 Hz at 36.6 kHz)
+static const int EXC_MAX = 512;
+static const int MAX_MODES = 20;
+static const int MAX_STR = 12;
+static const int WARP_LEN = 512, WARP_MASK = 511, WARP_LOOK = 384;  // room for the koto's accented bend
+
+enum Engine : uint8_t {
+  HANDPAN = 0, HANDPAN_GU, GAMELAN, GAMBALI, BALAFON, LIKEMBE, SANZA, MBIRA,
+  RONROCO, CHARANGO, KORA, KOTO, GUITARRON, DIABLITOS, PIZZ, SANTUR,
+  NUM_ENGINES, NO_ENGINE = 0xFF
+};
+
+static const char* const ENGINE_NAMES[NUM_ENGINES] = {
+  "handpan", "handpan_gu", "gamelan", "gambali", "balafon", "likembe", "sanza", "mbira",
+  "ronroco", "charango", "kora", "koto", "guitarron", "diablitos", "pizz", "santur"};
+
+// What the button steps through. In a pair, accented notes play b.
+struct Sound { uint8_t a, b; };
+static const Sound SOUNDS[] = {
+  {HANDPAN, HANDPAN_GU}, {GAMELAN, GAMBALI}, {BALAFON, NO_ENGINE}, {LIKEMBE, NO_ENGINE},
+  {SANZA, NO_ENGINE},    {MBIRA, NO_ENGINE}, {RONROCO, CHARANGO}, {KORA, NO_ENGINE},
+  {KOTO, NO_ENGINE},     {GUITARRON, DIABLITOS}, {PIZZ, NO_ENGINE}, {SANTUR, NO_ENGINE}};
+static const int NUM_SOUNDS = sizeof(SOUNDS) / sizeof(SOUNDS[0]);
+
+static inline float clampf(float x, float lo, float hi) { return x < lo ? lo : (x > hi ? hi : x); }
+static inline float hpmCurve(float t, float c, float mx) { return t <= 0.5f ? c * t * 2.0f : c + (mx - c) * (t - 0.5f) * 2.0f; }
+static inline float hpmBrillo(float t) { return hpmCurve(t, 0.70f, 2.40f); }
+static inline float hpmParc(float t) { return hpmCurve(t, 0.90f, 3.60f); }
+static inline float hash01(double s) { double v = sin(s) * 43758.5453; return (float)(v - floor(v)); }
+
+
+// Engines whose bank render normalises before a level-dependent stage.
+static inline bool usesN1(uint8_t e) { return e == BALAFON || e == LIKEMBE || e == SANZA || e == MBIRA; }
+// Engines whose final gain only pulls the level down (bank applyBuzz).
+static inline bool finalIfOver(uint8_t e) { return e == BALAFON || e == LIKEMBE || e == SANZA; }
+
+struct Rng {
+  uint32_t s;
+  inline float uni() { s = s * 1664525u + 1013904223u; return (float)(s >> 8) * (1.0f / 16777216.0f); }
+  inline float bip() { return uni() * 2.0f - 1.0f; }
+};
+
+enum ModeKind : uint8_t { FUND = 0, OVER, BODY };
+struct Mode { float cw, a1, a2, g, y1, y2, t60; uint8_t kind; };
+
+struct Peak {
+  float b0, b1, b2, a1, a2, x1, x2, y1, y2;
+  void set(float sr, float f0, float Q, float gainDB) {
+    float A = powf(10.0f, gainDB / 40.0f), w0 = 2.0f * PI_F * f0 / sr;
+    float al = sinf(w0) / (2.0f * Q), c = cosf(w0), a0 = 1.0f + al / A;
+    b0 = (1.0f + al * A) / a0; b1 = -2.0f * c / a0; b2 = (1.0f - al * A) / a0;
+    a1 = -2.0f * c / a0; a2 = (1.0f - al / A) / a0;
+    x1 = x2 = y1 = y2 = 0.0f;
+  }
+  ESP_FAST inline float run(float x) {
+    float y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1; x1 = x; y2 = y1; y1 = y;
+    return y;
+  }
+};
+
+// Karplus-Strong string from the bank's ks2Render. The bank tunes the string by
+// resampling the finished buffer; here a first-order allpass in the loop gives
+// the fractional delay (Jaffe & Smith).
+struct KsString {
+  float* buf;
+  int N, idx, wait;
+  float f, rho, t60, gain, apC, apX1, apY1;
+  bool bypass;  // added after the body filters (santur's sympathetic halo)
+
+  int init(Rng& r, float* mem, int memLeft, float sr, float freq, float pluckPos, float bright,
+           float t60s, float g, float detCents, float noise, float delayMs) {
+    f = freq * powf(2.0f, detCents / 1200.0f);
+    float Nreal = sr / f;
+    N = (int)floorf(Nreal + 0.4f);  // loop = N - 0.5 (average) + allpass 0.1..1.1
+    if (N < 4) N = 4;
+    if (N > KS_MAX) N = KS_MAX;
+    bypass = false;
+    if (N > memLeft) { N = 0; gain = 0.0f; return 0; }
+    buf = mem;
+    float frac = Nreal + 0.5f - (float)N;
+    apC = (1.0f - frac) / (1.0f + frac);
+    apX1 = apY1 = 0.0f;
+    float pp = clampf(pluckPos, 0.02f, 0.5f);
+    int D = (int)lrintf((float)N * pp);
+    if (D < 1) D = 1;
+    noise = clampf(noise, 0.0f, 1.0f);
+    float cut = fminf(1.0f, 0.08f + bright * 0.9f), lp = 0.0f, triMean = 0.0f;
+    static float noiseTmp[KS_MAX];
+    for (int i = 0; i < N; i++) { lp += cut * (r.bip() - lp); noiseTmp[i] = lp; }
+    for (int i = 0; i < N; i++) triMean += (i < D) ? (float)i / D : (float)(N - i) / (N - D);
+    triMean /= N;
+    for (int i = 0; i < N; i++) {
+      float tri = (i < D) ? (float)i / D : (float)(N - i) / (N - D);
+      buf[i] = (1.0f - noise) * (tri - triMean) * 1.6f + noise * (noiseTmp[i] - noiseTmp[(i - D + N) % N]);
+    }
+    t60 = t60s;
+    gain = g;
+    idx = 0;
+    wait = (int)lrintf(fmaxf(0.0f, delayMs) * sr / 1000.0f);
+    setDecay(1.0f);
+    return N;
+  }
+  void setDecay(float mul) { if (N) rho = powf(10.0f, -3.0f / (fmaxf(0.05f, t60 * mul) * f)); }
+  ESP_FAST inline float run() {
+    if (wait > 0) { wait--; return 0.0f; }
+    int nx = idx + 1; if (nx >= N) nx = 0;
+    float cur = buf[idx];
+    float x = rho * 0.5f * (cur + buf[nx]);
+    float y = apC * x + apX1 - apC * apY1;
+    apX1 = x; apY1 = y;
+    buf[idx] = y;
+    idx = nx;
+    return cur * gain;
+  }
+};
+
+// Bank applyBuzz: impulses at threshold crossings ring two metal resonators.
+struct BuzzCfg { float th, gain, f1, r1, f2, r2; bool sparse; };
+static const BuzzCfg BUZZ_NYEN = {0.08f, 8.0f, 4200.0f, 0.97f, 6800.0f, 0.97f, true};
+static const BuzzCfg BUZZ_MIR  = {0.10f, 1.1f, 1900.0f, 0.90f, 3100.0f, 0.93f, false};
+static const BuzzCfg BUZZ_MACH = {0.14f, 1.4f, 3300.0f, 0.96f, 5200.0f, 0.97f, true};
+
+struct Buzz {
+  float th, g, b1, b2, s1, d1, d2, s2, p1, p2, q1, q2, gate;
+  bool above, sparse;
+  void init(float sr, float amt, const BuzzCfg& c) {
+    th = c.th * (1.15f - amt * 0.5f);
+    g = amt * c.gain;
+    float w1 = 2.0f * PI_F * c.f1 / sr, w2 = 2.0f * PI_F * c.f2 / sr;
+    b1 = 2.0f * c.r1 * cosf(w1); b2 = -c.r1 * c.r1; s1 = sinf(w1);
+    d1 = 2.0f * c.r2 * cosf(w2); d2 = -c.r2 * c.r2; s2 = sinf(w2);
+    p1 = p2 = q1 = q2 = 0.0f; gate = 1.0f; above = false; sparse = c.sparse;
+  }
+  ESP_FAST inline float run(float s, Rng& r) {
+    float a = fabsf(s), x = 0.0f;
+    if (a > th) {
+      if (!above) {
+        if (sparse && r.uni() < 0.25f) gate = r.uni() < 0.6f ? 1.0f : 0.15f;
+        x = (a - th) * (0.7f + 0.6f * r.uni()) * gate;
+      }
+      above = true;
+    } else above = false;
+    float ya = x + b1 * p1 + b2 * p2; p2 = p1; p1 = ya;
+    float yb = x + d1 * q1 + d2 * q2; q2 = q1; q1 = yb;
+    return s + (ya * s1 + yb * s2) * g;
+  }
+};
+
+// Two-pole resonator used for the mbira's tin rattles and the handpan's "tok".
+struct Reso {
+  float a1, a2, g, y1, y2;
+  void set(float sr, float f, float r) { float w = 2.0f * PI_F * f / sr; a1 = 2.0f * r * cosf(w); a2 = -r * r; g = sinf(w); y1 = y2 = 0.0f; }
+  ESP_FAST inline float run(float x) { float y = x + a1 * y1 + a2 * y2; y2 = y1; y1 = y; return y; }
+};
+
+// One engine of one note.
+struct Sub {
+  uint8_t eng;
+  float sr, freq, vel;
+  Rng rng;
+  int n, ns;  // output time, source time (ahead when warping)
+  float n1, n2, lastA;
+
+  Mode modes[MAX_MODES];
+  int nModes;
+  float exc[EXC_MAX];
+  int burstLen;
+
+  KsString str[MAX_STR];
+  int nStr;
+  float byp;
+  float* mem;
+  int memLeft;
+
+  Peak peaks[4];
+  int nPeaks;
+  bool hasMellow;
+  float mz, mFc0, mFc1, mE, mDecay16, mA;
+  int onsetN;
+
+  bool hasWarp;
+  float wbuf[WARP_LEN];
+  int wIdx;
+  float lag, glideC, glideE, glideK, bendC, bendT, bendW;
+  bool accent;
+
+  bool hasBuzz;
+  Buzz buzz;
+
+  // engine-specific
+  float tA, tB, bod, reg, lp;
+  int trN;  // transient length
+  Reso tok;
+  float tokNivel, tokE, tokK;
+  float satDrv, satNrm;
+  bool latOn;
+  float latAmt, latEa, latKa, latEd, latKd;
+  Reso lat[3];
+  bool latAbove;
+  float latGate;
+
+  // ── set-up helpers ────────────────────────────────────────────────────────
+  float overtoneT() const { return 0.6f + 0.4f * vel; }  // accent: overtones ring longer
+  float ksBright() const { return (vel - 1.0f) * 0.2f; }  // accent: brighter string
+  float ksNoise() const { return 0.5f + 0.5f * vel; }     // accent: more nail
+  float ksT60() const { return 0.85f + 0.15f * vel; }     // accent: rings a little longer
+
+  void addMode(float f, float g, float tRel, uint8_t kind) {
+    if (nModes >= MAX_MODES || f > sr * 0.45f || f <= 0.0f || g <= 0.0f) return;
+    Mode& m = modes[nModes++];
+    float w = 2.0f * PI_F * f / sr;
+    m.cw = cosf(w);
+    m.g = g * sinf(w);
+    m.t60 = tRel * NOTE_SEC * (kind == OVER ? overtoneT() : 1.0f);
+    m.kind = kind;
+    m.y1 = m.y2 = 0.0f;
+  }
+  void makeBurst(float sec, float cut) {
+    cut = fminf(1.9f, cut);
+    burstLen = (int)lrintf(sr * sec);
+    if (burstLen < 8) burstLen = 8;
+    if (burstLen > EXC_MAX) burstLen = EXC_MAX;
+    float l = 0.0f;
+    for (int i = 0; i < burstLen; i++) {
+      l += cut * (rng.bip() - l);
+      exc[i] = l * (0.5f + 0.5f * cosf(PI_F * i / burstLen));
+    }
+  }
+  KsString* addString(float f, float pos, float bright, float t60, float g, float det, float noise, float delayMs) {
+    if (nStr >= MAX_STR) return nullptr;
+    KsString& s = str[nStr];
+    int used = s.init(rng, mem, memLeft, sr, f, pos, clampf(bright, 0.0f, 1.0f), t60, g, det, noise, delayMs);
+    if (!used) return nullptr;
+    mem += used; memLeft -= used; nStr++;
+    return &s;
+  }
+  void setMellow(float fc0, float fc1, float tau) {
+    hasMellow = true;
+    mFc0 = fc0; mFc1 = fc1; mE = 1.0f; mz = 0.0f;
+    mDecay16 = expf(-16.0f / (tau * sr));
+    mA = expf(-2.0f * PI_F * fc0 / sr);
+  }
+  // bend: rises to bendCents at bendTime (s) and falls back, width bendWidth (s)
+  void setWarp(float glideCents, float tau, float bendCents, float bendTime = 0.18f, float bendWidth = 0.12f) {
+    hasWarp = true;
+    glideC = glideCents; glideE = 1.0f; glideK = expf(-1.0f / (tau * sr));
+    bendC = bendCents; bendT = bendTime; bendW = bendWidth;
+  }
+
+  // ── engines ───────────────────────────────────────────────────────────────
+  void setupHandpan() {
+    float a = hpmBrillo(0.5f); a += (2.40f - a) * vel * 0.7f;
+    float parc = hpmParc(0.5f); parc += (3.60f - parc) * vel * 0.7f;
+    const float tC = 0.30f;
+    makeBurst(0.010f, 0.06f + a * 0.74f);
+    addMode(freq, 1.0f, 0.60f, FUND);
+    addMode(freq * 2.0f, 0.30f + parc * 0.45f, 0.90f, OVER);
+    addMode(freq * 3.0f, 0.12f + parc * 0.40f, 0.60f, OVER);
+    addMode(freq * 4.0f, parc * 0.18f, 0.35f, OVER);
+    addMode(freq * 5.9f, parc * 0.10f, 0.20f, OVER);
+    float dHz = 2.5f + tC * 4.0f;
+    addMode(freq + dHz, tC * 0.70f, 0.75f, FUND);
+    addMode(freq * 3.0f + dHz, (0.12f + parc * 0.4f) * tC * 0.8f, 0.75f, OVER);
+  }
+  void setupHandpanGu() {
+    float a = hpmBrillo(0.5f); a += (2.40f - a) * vel * 0.7f;
+    float parc = hpmParc(0.5f); parc += (3.60f - parc) * vel * 0.7f;
+    const float tC = 0.30f;
+    makeBurst(0.010f, 0.06f + a * 0.74f);
+    float jit = rng.bip() * 2.0f;  // whole-note jitter, cents
+    auto det = [&](float c) { return powf(2.0f, (jit + c) / 1200.0f); };
+    addMode(freq * 1.0f * det(0),   1.0f,                 0.46f, FUND);
+    addMode(freq * 2.0f * det(-5),  0.30f + parc * 0.45f, 0.70f, OVER);
+    addMode(freq * 3.0f * det(0),   0.12f + parc * 0.40f, 0.90f, OVER);
+    addMode(freq * 4.0f * det(-15), parc * 0.18f,         0.80f, OVER);
+    addMode(freq * 5.9f * det(-15), parc * 0.10f,         0.24f, OVER);
+    addMode(60.0f * det(0), 0.35f * vel * vel, 0.20f, BODY);  // gu cavity
+    addMode((freq + 6.0f) * det(0), tC * 0.70f, 0.75f, FUND);
+    addMode((freq * 3.0f + 11.6f) * det(0), (0.12f + parc * 0.4f) * tC * 0.8f, 0.75f, OVER);
+    // sympathetic pads of a D3 Kurd handpan, fixed pitches
+    static const float kurd[9] = {146.83f, 220.00f, 233.08f, 261.63f, 293.66f, 329.63f, 349.23f, 392.00f, 440.00f};
+    float symG = 0.06f * (0.5f + 0.5f * vel);
+    for (int i = 0; i < 9; i++) addMode(kurd[i], symG, 0.65f, FUND);
+    // "tok" of the dome: noise burst through a 280 Hz resonator
+    tok.set(sr, 280.0f, expf(-PI_F * 280.0f / (5.0f * sr)));
+    tokNivel = 0.20f * (0.6f + 0.4f * vel);
+    tokE = 1.0f; tokK = expf(-1.0f / (sr * 0.012f));
+    trN = (int)lrintf(sr * 0.04f);
+  }
+  void setupGamelan() {
+    float a = hpmBrillo(0.5f); a += (2.40f - a) * vel * 0.7f;
+    float parc = hpmParc(0.5f); parc += (3.60f - parc) * vel * 0.7f;
+    addMode(freq,          1.0f,                 0.90f, FUND);
+    addMode(freq * 2.756f, 0.10f + parc * 0.35f, 0.18f, OVER);
+    addMode(freq * 3.01f,  0.05f + parc * 0.15f, 0.30f, OVER);
+    addMode(freq * 5.404f, 0.04f + parc * 0.18f, 0.10f, OVER);
+    addMode(freq * 5.0f,   0.03f + parc * 0.08f, 0.12f, OVER);
+    float dHz = hpmCurve(0.5f, 0.50f, 1.00f) * 8.0f;  // ombak 4 Hz
+    addMode(freq + dHz,          0.5f,                          0.85f, FUND);
+    addMode(freq * 2.756f + dHz, (0.10f + parc * 0.35f) * 0.5f, 0.18f, OVER);
+    makeBurst(0.006f, 0.06f + a * 0.74f);
+  }
+  void setupGambali() {
+    float bri = hpmBrillo(0.5f); bri += (2.40f - bri) * vel * 0.7f;
+    float parc = hpmParc(0.5f); parc += (3.60f - parc) * vel * 0.7f;
+    float j = (float)(sin((double)freq * 91.7) * 0.5 + 0.5);
+    float pj = 4.75f + j * 0.45f;
+    addMode(freq,                       1.0f,                 0.90f, FUND);
+    addMode(freq * (2.6f + j * 0.2f),   0.25f + parc * 0.30f, 0.55f, OVER);
+    addMode(freq * pj,                  0.10f + parc * 0.20f, 0.40f, OVER);
+    addMode(freq * (pj + 0.14f),        0.10f + parc * 0.20f, 0.40f, OVER);
+    addMode(freq * (8.7f + j * 0.8f),   parc * 0.06f,         0.25f, OVER);
+    addMode(freq * (15.8f + j * 1.6f),  parc * 0.04f,         0.25f, OVER);
+    addMode(freq + hpmCurve(0.5f, 0.65f, 1.00f) * 10.0f, 0.5f, 0.85f, FUND);  // ombak 6.5 Hz
+    makeBurst(0.002f, 0.10f + bri * 0.80f);
+  }
+  void setupBalafon() {
+    float bri = hpmBrillo(0.5f); bri += (2.40f - bri) * vel * 0.7f;
+    float parc = hpmParc(0.5f); parc += (3.60f - parc) * vel * 0.7f;
+    addMode(freq,          1.0f,                 0.90f, FUND);
+    addMode(freq * 2.756f, 0.10f + parc * 0.30f, 0.25f, OVER);
+    addMode(freq * 5.404f, 0.05f + parc * 0.14f, 0.12f, OVER);
+    addMode(freq * 8.933f, 0.03f + parc * 0.07f, 0.07f, OVER);
+    makeBurst(0.008f, 0.05f + bri * 0.50f);
+    hasBuzz = true; buzz.init(sr, 0.5f, BUZZ_MIR);
+  }
+  void likembeModes() {
+    float bri = hpmBrillo(0.5f); bri += (2.40f - bri) * vel * 0.7f;
+    float parc = hpmParc(0.5f); parc += (3.60f - parc) * vel * 0.7f;
+    float j = (float)(sin((double)freq * 127.1) * 0.5 + 0.5);
+    addMode(freq,                       1.0f,                 0.95f, FUND);
+    addMode(freq * (4.6f + j * 0.9f),   0.08f + parc * 0.16f, 0.10f, OVER);
+    addMode(freq * (13.2f + j * 1.6f),  0.03f + parc * 0.08f, 0.05f, OVER);
+    addMode(150.0f + freq * 0.22f,      0.10f,                0.06f, BODY);
+    makeBurst(0.003f, 0.10f + bri * 0.60f);
+  }
+  void setupLikembe() {
+    likembeModes();
+    hasBuzz = true; buzz.init(sr, 0.5f, BUZZ_MACH);
+  }
+  void setupMbira() {
+    const float tC = 0.55f;
+    likembeModes();
+    satDrv = 1.35f + 0.5f * 0.5f; satNrm = tanhf(satDrv);
+    float rPres = hash01(freq * 0.7), rLen = hash01(freq * 1.31), rAmt = hash01(freq * 2.17);
+    latOn = rPres > 0.32f;  // about two notes in three carry the tins
+    latAmt = (1.5f + tC * 2.6f) * (0.55f + rAmt * 0.9f);
+    latEa = 1.0f; latKa = expf(-1.0f / (0.008f * sr));
+    latEd = 1.0f; latKd = expf(-1.0f / (((0.16f + tC * 0.4f) * (0.5f + rLen * 1.5f)) * sr));
+    lat[0].set(sr, 3300.0f, 0.975f); lat[1].set(sr, 5600.0f, 0.975f); lat[2].set(sr, 7800.0f, 0.975f);
+    latAbove = false; latGate = 1.0f;
+  }
+  void setupSanza() {
+    const float tC = 0.3f;
+    tA = 0.5f; tB = 0.5f;
+    float tf = fminf(0.95f, 1.0f / NOTE_SEC);
+    float bri = 0.20f + tA * 0.30f + vel * 0.08f;
+    bod = 0.5f + tB * 0.7f;
+    float beatHz = 0.3f + tC * 0.9f;
+    float jd = (float)sin((double)freq * 53.3);
+    float f0 = freq * powf(2.0f, jd * 12.0f / 1200.0f);
+    float j = (float)(sin((double)freq * 127.1) * 0.5 + 0.5);
+    addMode(f0,                      1.0f,                tf,         FUND);
+    addMode(f0 + beatHz,             0.35f,               tf * 0.9f,  FUND);
+    addMode(f0 * (3.6f + j * 0.5f),  0.11f + bod * 0.06f, tf * 0.22f, OVER);
+    addMode(f0 * (5.0f + j * 0.4f),  0.07f + bod * 0.04f, tf * 0.16f, OVER);
+    addMode(300.0f, 0.20f * bod, 0.040f, BODY);
+    addMode(500.0f, 0.12f * bod, 0.030f, BODY);
+    makeBurst(0.004f, 0.10f + bri * 0.35f);
+    setMellow(clampf(f0 * 8.0f, 2200.0f, 4500.0f), clampf(f0 * 5.0f, 1400.0f, 2600.0f), 0.05f);
+    peaks[nPeaks++].set(sr, 300.0f, 1.0f, 3.0f * bod);
+    trN = (int)lrintf(sr * 0.030f);
+    lp = 0.0f;
+    hasBuzz = true; buzz.init(sr, 0.15f, BUZZ_MIR);
+  }
+  void setupRonroco(float f, float a, float b, float c) {
+    float bright = 0.36f + a * 0.48f + 0.10f + (vel - 1.0f) * 0.30f;
+    float pos = 0.34f - a * 0.06f;
+    float oct = (0.50f + b * 0.58f) * (0.7f + 0.3f * vel);
+    float nz = ksNoise();
+    float t60 = fmaxf(0.4f, fminf(NOTE_SEC * 0.95f, 4.2f * powf(300.0f / f, 0.35f))) * ksT60();
+    float beatHz = 0.5f + c * 1.0f;
+    float bc = 1200.0f * log2f((f + beatHz) / f);
+    addString(f, pos, bright, t60 * 0.92f, 0.42f, -bc / 2, 0.13f * nz, 0.0f);
+    addString(f, pos + 0.09f, bright * 0.9f, t60 * 1.22f, 0.34f, bc / 2, 0.16f * nz, 1.5f);
+    addString(f * 2.0f, pos, fminf(1.0f, bright * 0.95f), t60 * 0.85f, 0.55f * oct, bc * 0.5f, 0.12f * nz, 0.0f);
+    addString(f, pos * 0.5f, fminf(1.0f, bright * 1.4f), t60 * 0.9f, 0.010f + a * 0.008f, 0.0f, 0.10f * nz, 0.0f);
+    peaks[nPeaks++].set(sr, 250.0f, 1.2f, 3.0f);
+    peaks[nPeaks++].set(sr, 430.0f, 1.5f, 2.1f);
+    peaks[nPeaks++].set(sr, 1100.0f, 1.0f, -0.6f);
+    peaks[nPeaks++].set(sr, 3400.0f, 0.7f, 3.8f);
+    float nylFc = clampf(f * 12.0f, 4200.0f, 7500.0f);
+    setMellow(nylFc * 1.2f, nylFc, 0.06f);
+    onsetN = (int)lrintf(sr * 0.015f);
+  }
+  void setupKora() {
+    const float a = 0.55f, b = 0.5f, c = 0.35f;
+    float bright = fminf(1.0f, 0.30f + a * 0.32f + vel * 0.10f) + ksBright();
+    float t60 = fmaxf(0.5f, fminf(NOTE_SEC * 0.95f, 3.2f * powf(280.0f / freq, 0.3f))) * ksT60();
+    float bc = 1200.0f * log2f((freq + 0.5f) / freq), nz = ksNoise();
+    addString(freq, 0.11f, bright,         t60 * 0.92f, 0.50f, -bc / 2, 0.22f * nz, 0.0f);
+    addString(freq, 0.11f, bright * 0.97f, t60 * 1.22f, 0.34f, bc / 2,  0.22f * nz, 0.0f);
+    setWarp(14.0f + vel * 16.0f, 0.07f, 0.0f);
+    float body = 0.5f + b * 0.5f;
+    peaks[nPeaks++].set(sr, 170.0f, 1.0f, 4.5f * body);
+    peaks[nPeaks++].set(sr, 330.0f, 0.9f, 2.5f * body);
+    peaks[nPeaks++].set(sr, 1800.0f, 1.3f, -14.0f);
+    peaks[nPeaks++].set(sr, 2800.0f, 1.1f, 7.0f);
+    float nylFc = clampf(freq * 11.0f, 3200.0f, 7000.0f);
+    setMellow(nylFc * 1.25f, nylFc, 0.06f);
+    // The bank adds the nyenyemo (bridge rings) here with buzz.init(sr, c,
+    // BUZZ_NYEN). Left out on Melon at JKO's request: too loud in the mix.
+    (void)c;
+  }
+  void setupKoto() {
+    const float a = 0.55f, b = 0.5f, c = 0.25f;
+    float bright = fminf(1.0f, 0.28f + a * 0.35f + vel * 0.12f) + ksBright();
+    float t60 = NOTE_SEC * 0.85f * ksT60();
+    float bc = 1200.0f * log2f((freq + 0.6f) / freq), nz = ksNoise();
+    addString(freq, 0.185f, bright,         t60 * 0.92f, 0.50f, -bc / 2, 0.35f * nz, 0.0f);
+    addString(freq, 0.185f, bright * 0.97f, t60 * 1.18f, 0.34f, bc / 2,  0.35f * nz, 0.0f);
+    if (accent)  // oshide: the string pressed behind the bridge, a semitone up and back
+      setWarp(10.0f + vel * 10.0f, 0.055f, 100.0f, 0.08f, 0.05f);
+    else
+      setWarp(10.0f + vel * 10.0f, 0.055f, c * 80.0f);
+    trN = (int)lrintf(sr * 0.002f); if (trN < 8) trN = 8;
+    lp = 0.0f;
+    peaks[nPeaks++].set(sr, 893.0f, 1.4f, -16.0f);
+    peaks[nPeaks++].set(sr, 1550.0f, 0.9f, 7.0f + b * 5.0f);
+    onsetN = (int)lrintf(sr * 0.005f);
+  }
+  void setupGuitarron() {
+    const float a = 0.5f, b = 0.5f;
+    reg = clampf((freq - 90.0f) / 240.0f, 0.0f, 1.0f);
+    float bright = fminf(1.0f, 0.62f + reg * 0.22f + a * 0.14f + vel * 0.04f) + ksBright();
+    const float pos = 0.15f;
+    float t60 = NOTE_SEC * 0.9f * ksT60(), nz = ksNoise();
+    float uNoise = (0.32f + reg * 0.23f) * nz;
+    static const float uni[4][2] = {{-7, 1.20f}, {-2, 0.86f}, {3, 1.12f}, {8, 0.84f}};
+    for (int k = 0; k < 4; k++)
+      addString(freq, pos, bright, t60 * uni[k][1], 0.22f, uni[k][0], uNoise, k * 3.5f + rng.uni() * 2.0f);
+    static const float oc[3][2] = {{-5, 1.15f}, {4, 0.88f}, {-1, 1.05f}};
+    for (int k = 0; k < 3; k++)
+      addString(freq * 2.0f, pos, fminf(1.0f, bright * 0.97f), t60 * 0.9f * oc[k][1], 0.20f + b * 0.08f, oc[k][0],
+                0.55f * nz, 13.0f + k * 3.5f + rng.uni() * 2.0f);
+    addString(freq * 3.0f, pos, bright, t60 * 0.85f, 0.09f, 3.0f, 0.55f * nz, 24.0f + rng.uni() * 2.0f);
+    setWarp(7.0f + vel * 8.0f, 0.05f, 0.0f);
+    trN = (int)lrintf(sr * 0.002f); if (trN < 6) trN = 6;
+    lp = 0.0f;
+    peaks[nPeaks++].set(sr, freq, 1.0f, -(6.0f + reg * 7.0f));
+    float fcWarm = clampf(freq * 9.0f, 680.0f, 6500.0f);
+    setMellow(fcWarm * 1.35f, fcWarm, 0.05f);
+  }
+  void setupDiablitos() {
+    const float a = 0.5f, b = 0.5f;
+    float bright = fminf(1.0f, 0.85f + a * 0.13f + vel * 0.02f) + ksBright();
+    float t60 = NOTE_SEC * 0.95f * ksT60(), nz = ksNoise();
+    static const float semis[4] = {0, 12, 19, 24}, det[4] = {-4, 3, -2, 5};
+    for (int k = 0; k < 4; k++) {
+      float strum = k * 10.0f + (rng.uni() * 4.0f - 2.0f);
+      addString(freq * powf(2.0f, semis[k] / 12.0f), 0.13f, bright, t60 * (1.0f - k * 0.02f),
+                0.24f * (0.8f + b * 0.4f), det[k], 0.5f * nz, fmaxf(0.0f, strum));
+    }
+  }
+  void setupPizz() {
+    const float a = 0.5f, b = 0.5f;
+    float bright = 0.28f + a * 0.30f + ksBright();
+    float t60 = fmaxf(0.5f, fminf(NOTE_SEC * 0.95f, 1.7f * powf(300.0f / freq, 0.3f))) * ksT60();
+    addString(freq, 0.24f - a * 0.05f, bright, t60, 0.62f, 0.0f, (0.03f + a * 0.05f) * ksNoise(), 0.0f);
+    trN = (int)lrintf(sr * 0.014f);
+    float body = 0.7f + b * 0.6f;
+    peaks[nPeaks++].set(sr, 300.0f, 1.0f, 3.0f * body);
+    peaks[nPeaks++].set(sr, 460.0f, 1.1f, 2.5f * body);
+    peaks[nPeaks++].set(sr, 900.0f, 0.8f, 1.5f * body);
+    peaks[nPeaks++].set(sr, 1400.0f, 1.2f, -3.0f);
+    float fc = clampf(freq * 6.0f, 2600.0f, 4200.0f);
+    setMellow(fc * 1.3f, fc, 0.08f);
+    onsetN = (int)lrintf(sr * 0.0035f);
+  }
+  void setupSantur() {
+    const float a = 0.5f, b = 0.45f, c = 0.5f;
+    float bright = fminf(1.0f, 0.80f + a * 0.16f + vel * 0.04f) + ksBright();
+    float det = 1.2f + b * 4.0f;
+    float t60 = NOTE_SEC * 0.9f * ksT60(), nz = ksNoise();
+    static const float spread[4] = {-1.5f, -0.5f, 0.6f, 1.4f};
+    for (int k = 0; k < 4; k++)
+      addString(freq, 0.18f + k * 0.008f, fminf(1.0f, bright * (1.0f - k * 0.015f)), t60 * (1.0f - k * 0.01f),
+                0.28f, spread[k] * det, 0.75f * nz, 0.0f);
+    trN = (int)lrintf(sr * 0.0012f); if (trN < 6) trN = 6;
+    peaks[nPeaks++].set(sr, freq * 2.0f, 1.2f, 11.0f);
+    KsString* h;
+    if ((h = addString(freq * 1.5f, 0.2f, bright * 0.7f, t60 * 1.1f, 0.09f * c, 0.0f, 0.5f, 0.0f))) h->bypass = true;
+    if ((h = addString(freq * 2.0f, 0.2f, bright * 0.7f, t60 * 1.1f, 0.06f * c, 0.0f, 0.5f, 0.0f))) h->bypass = true;
+  }
+
+  void start(float sampleRate, uint8_t engine, float f, float v, uint32_t seed, float* arena, int arenaLeft,
+             float gain1, float gain2, bool acc = false) {
+    sr = sampleRate; eng = engine; freq = f; vel = v; rng.s = seed; accent = acc;
+    n = ns = 0; nModes = nStr = nPeaks = 0; burstLen = 0; onsetN = 0; trN = 0;
+    hasMellow = hasWarp = hasBuzz = latOn = false;
+    satDrv = 0.0f; byp = 0.0f; lastA = 0.0f; lp = 0.0f;
+    mem = arena; memLeft = arenaLeft;
+    n1 = gain1; n2 = gain2;
+    switch (eng) {
+      case HANDPAN:    setupHandpan(); break;
+      case HANDPAN_GU: setupHandpanGu(); break;
+      case GAMELAN:    setupGamelan(); break;
+      case GAMBALI:    setupGambali(); break;
+      case BALAFON:    setupBalafon(); break;
+      case LIKEMBE:    setupLikembe(); break;
+      case SANZA:      setupSanza(); break;
+      case MBIRA:      setupMbira(); break;
+      case RONROCO:    setupRonroco(freq, 0.35f, 0.6f, 0.4f); break;
+      case CHARANGO:   setupRonroco(freq * 2.0f, 0.95f, 0.65f, 0.4f); break;
+      case KORA:       setupKora(); break;
+      case KOTO:       setupKoto(); break;
+      case GUITARRON:  setupGuitarron(); break;
+      case DIABLITOS:  setupDiablitos(); break;
+      case PIZZ:       setupPizz(); break;
+      default:         setupSantur(); break;
+    }
+    if (hasWarp) {
+      for (wIdx = 0; wIdx < WARP_LOOK; wIdx++) wbuf[wIdx & WARP_MASK] = source();
+      lag = (float)WARP_LOOK;
+    }
+  }
+
+  void setDecay(float mul) {
+    for (int i = 0; i < nStr; i++) str[i].setDecay(mul);
+    for (int i = 0; i < nModes; i++) {
+      Mode& m = modes[i];
+      float t = m.kind == BODY ? m.t60 : m.t60 * mul;
+      float r = expf(-6.91f / (t * sr));
+      m.a1 = 2.0f * r * m.cw;
+      m.a2 = -r * r;
+    }
+  }
+
+  // ── audio ─────────────────────────────────────────────────────────────────
+  ESP_FAST float source() {
+    float s = 0.0f;
+    if (nModes) {
+      float x = (ns < burstLen) ? exc[ns] : 0.0f;
+      for (int i = 0; i < nModes; i++) {
+        Mode& m = modes[i];
+        float y = x + m.a1 * m.y1 + m.a2 * m.y2;
+        m.y2 = m.y1; m.y1 = y;
+        s += y * m.g;
+      }
+    }
+    byp = 0.0f;
+    for (int i = 0; i < nStr; i++) {
+      float v = str[i].run();
+      if (str[i].bypass) byp += v; else s += v;
+    }
+    ns++;
+    return s;
+  }
+
+  // transients added before n1 and the body filters
+  ESP_FAST float attack() {
+    if (n >= trN) return 0.0f;
+    switch (eng) {
+      case HANDPAN_GU: {
+        float src = n < burstLen ? rng.bip() : 0.0f;
+        float e = tokE;
+        tokE *= tokK;
+        return tok.run(src) * tok.g * tokNivel * e;
+      }
+      case KOTO:
+        lp += 0.9f * (rng.bip() - lp);
+        return lp * 0.05f * (0.3f + vel * 0.7f) * (1.0f - (float)n / trN);
+      case GUITARRON:
+        lp += 0.5f * (rng.bip() - lp);
+        return lp * 0.10f * (1.2f - reg * 0.5f) * (0.5f + vel * 0.5f) * (1.0f - (float)n / trN);
+      case SANTUR:
+        return rng.bip() * 0.10f * (0.5f + vel * 0.5f) * (1.0f - (float)n / trN);
+      case PIZZ:
+        return sinf(2.0f * PI_F * 300.0f * n / sr) * expf(-n / (sr * 0.003f)) * 0.55f * (0.6f + vel * 0.4f);
+      default:
+        return 0.0f;
+    }
+  }
+
+  // sanza: the finger's wooden "tuc" and the thump of the tongue base
+  ESP_FAST float late() {
+    if (eng != SANZA || n >= trN) return 0.0f;
+    float s = 0.0f;
+    int tucN = (int)(sr * 0.014f);
+    if (n < tucN) {
+      lp += 0.25f * (rng.bip() - lp);
+      float e = 1.0f - (float)n / tucN;
+      s += lp * 1.3f * e * e * (0.7f + tA * 0.5f);
+    }
+    float e2 = 1.0f - (float)n / trN;
+    s += sinf(2.0f * PI_F * 165.0f * n / sr) * 0.22f * e2 * e2 * (0.6f + bod * 0.3f);
+    return s;
+  }
+
+  ESP_FAST float process() {
+    float s;
+    if (hasWarp) {
+      wbuf[wIdx & WARP_MASK] = source();
+      int newest = wIdx++;
+      float p = (float)newest - lag;
+      int i0 = (int)p;
+      float fr = p - (float)i0;
+      s = wbuf[i0 & WARP_MASK] * (1.0f - fr) + wbuf[(i0 + 1) & WARP_MASK] * fr;
+      float cents = glideC * glideE;
+      glideE *= glideK;
+      if (bendC != 0.0f && n < (int)(sr * (bendT + 3.0f * bendW))) {
+        float t = (float)n / sr - bendT;
+        cents += bendC * expf(-(t * t) / (bendW * bendW));
+      }
+      lag -= cents * 0.000577623f;  // rate - 1 for small cent values
+      if (lag < 1.0f) lag = 1.0f;
+    } else {
+      s = source();
+    }
+    s += attack();
+    s *= n1;
+    lastA = s;
+    for (int i = 0; i < nPeaks; i++) s = peaks[i].run(s);
+    if (hasMellow) {
+      if ((n & 15) == 0) {
+        mE *= mDecay16;
+        mA = expf(-2.0f * PI_F * (mFc1 + (mFc0 - mFc1) * mE) / sr);
+      }
+      mz = (1.0f - mA) * s + mA * mz;
+      s = mz;
+    }
+    s += byp;
+    if (n < onsetN) s *= 0.5f - 0.5f * cosf(PI_F * n / onsetN);
+    s += late();
+    if (satDrv > 0.0f) s = tanhf(s * satDrv) / satNrm;
+    if (latOn) {
+      latEa *= latKa; latEd *= latKd;
+      float env = (1.0f - latEa) * latEd;
+      float a = fabsf(s), x = 0.0f;
+      if (a > 0.045f) {
+        if (!latAbove) {
+          if (rng.uni() < 0.5f) latGate = rng.uni() < 0.85f ? 1.0f : 0.35f;
+          x = (a - 0.045f) * (0.7f + 0.6f * rng.uni()) * latGate;
+        }
+        latAbove = true;
+      } else latAbove = false;
+      float r = lat[0].run(x) * lat[0].g + lat[1].run(x) * lat[1].g + lat[2].run(x) * lat[2].g;
+      s += r * latAmt * env;
+    }
+    if (hasBuzz) s = buzz.run(s, rng);
+    n++;
+    return s * n2;
+  }
+};
+
+// Gains measured offline: n1 and n2 per engine, on a grid of pitch and strike.
+static const int G_MIDI0 = 24, G_MIDI_STEP = 4, G_NMIDI = 16;  // 24..84
+static const int G_NVEL = 5;                                    // vel 0, 0.5, 1, 1.5, 2
+typedef float GainTable[NUM_ENGINES][G_NMIDI][G_NVEL][2];
+
+static inline void gainLookup(const GainTable& tab, uint8_t eng, float freq, float vel, float& g1, float& g2) {
+  float midi = 69.0f + 12.0f * log2f(freq / 440.0f);
+  float x = clampf((midi - G_MIDI0) / G_MIDI_STEP, 0.0f, G_NMIDI - 1.001f);
+  float y = clampf(vel / 0.5f, 0.0f, G_NVEL - 1.001f);
+  int xi = (int)x, yi = (int)y;
+  float fx = x - xi, fy = y - yi;
+  for (int k = 0; k < 2; k++) {
+    // interpolate in log2 so steep gain changes stay smooth
+    float a = log2f(tab[eng][xi][yi][k]), b = log2f(tab[eng][xi + 1][yi][k]);
+    float c = log2f(tab[eng][xi][yi + 1][k]), d = log2f(tab[eng][xi + 1][yi + 1][k]);
+    float v = (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+    (k == 0 ? g1 : g2) = exp2f(v);
+  }
+}
+
+// One note: one or two engines that share the string memory.
+struct Voice {
+  Sub sub[2];
+  uint8_t nSub;
+  float w[2];
+  float amp, level, sr;
+  int n;
+  int wait;  // samples of silence before the note starts (strum)
+  float arena[ARENA];
+
+  // accent: in a pair, play the second instrument (same strike strength)
+  void noteOn(float sampleRate, uint8_t sound, float f, float v, bool accent, uint32_t seed, float decayMul,
+              const GainTable& tab) {
+    sr = sampleRate;
+    const Sound& s = SOUNDS[sound];
+    bool useB = accent && s.b != NO_ENGINE;
+    uint8_t engs[2] = {(uint8_t)(useB ? NO_ENGINE : s.a), (uint8_t)(useB ? s.b : NO_ENGINE)};
+    float ws[2] = {1.0f, 1.0f};
+    nSub = 0;
+    int used = 0;
+    for (int k = 0; k < 2; k++) {
+      if (engs[k] == NO_ENGINE || ws[k] < 0.01f) continue;
+      float g1, g2;
+      gainLookup(tab, engs[k], f, v, g1, g2);
+      Sub& u = sub[nSub];
+      uint32_t sd = seed + 7919u * k;
+      u.start(sr, engs[k], f, v, sd, arena + used, ARENA - used, g1, g2, accent);
+      if (u.nStr == 0) {
+        // Modal engines: their level depends a lot on the random strike, so
+        // the resonators of this very note (same seed) run for 25 ms to find
+        // the peak; the gain after the level-dependent stage stays from the table.
+        u.setDecay(decayMul);
+        float pk = 0.0f;
+        int len = (int)(sr * fmaxf(0.025f, 1.5f / f));  // at least 1.5 periods
+        for (int i = 0; i < len; i++) pk = fmaxf(pk, fabsf(u.source()));
+        float g = 0.8f / fmaxf(pk, 1e-6f);
+        if (usesN1(engs[k])) g1 = g; else g2 = g;
+        if (engs[k] == MBIRA) {
+          // the tins are drawn per note, so the final level is measured too
+          u.start(sr, engs[k], f, v, sd, arena + used, ARENA - used, g1, 1.0f);
+          u.setDecay(decayMul);
+          pk = 0.0f;
+          for (int i = 0; i < len; i++) pk = fmaxf(pk, fabsf(u.process()));
+          g2 = 0.8f / fmaxf(pk, 1e-6f);
+        }
+        u.start(sr, engs[k], f, v, sd, arena + used, ARENA - used, g1, g2, accent);
+      }
+      for (int i = 0; i < u.nStr; i++) used += u.str[i].N;
+      u.setDecay(decayMul);
+      w[nSub++] = ws[k];
+    }
+    // level follows the strike up to 1.5; unaccented notes sit 0.9 dB lower, so
+    // with the accent's extra strength an IN2 note is ~3 dB over an IN1 note
+    amp = (0.3f + 0.7f * fminf(1.0f, v / 1.5f)) * (accent ? 1.0f : 0.9f);
+    level = 1.0f;
+    n = 0;
+    wait = 0;
+  }
+  void setDecay(float mul) { for (int k = 0; k < nSub; k++) sub[k].setDecay(mul); }
+  ESP_FAST float process() {
+    if (wait > 0) { wait--; return 0.0f; }
+    float s = 0.0f;
+    for (int k = 0; k < nSub; k++) s += sub[k].process() * w[k];
+    s *= amp;
+    float a = fabsf(s);
+    level += (a - level) * (a > level ? 0.05f : 0.0005f);
+    n++;
+    return s;
+  }
+  bool finished() const { return n > (int)(sr * 0.15f) && level < 0.0002f; }
+};
+
+}  // namespace esp
