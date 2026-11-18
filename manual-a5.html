@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Esporas para Melon</title>
+<style>
+  @page { size: A5; margin: 11mm 11mm 12mm 11mm; }
+  :root { --ink: #1a1a1a; --soft: #666; --line: #cfcfcf; --band: #f2f2f2; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; color: var(--ink); }
+  body { font-family: "CF Arche Grotesk", "Helvetica Neue", Arial, sans-serif; font-size: 8.6pt; line-height: 1.35;
+         -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .num, td.n, .mono { font-family: "CF Cronica Mono", "CF Crónica Mono", Menlo, monospace; }
+  section { page-break-after: always; }
+  section:last-child { page-break-after: auto; }
+  h1 { font-size: 20pt; margin: 0 0 1mm; font-weight: 700; letter-spacing: -0.01em; }
+  .sub { color: var(--soft); margin: 0 0 4mm; font-size: 9pt; }
+  h2 { font-size: 11pt; margin: 0 0 2.5mm; font-weight: 700; border-bottom: 1.2pt solid var(--ink); padding-bottom: 1mm; }
+  h3 { font-size: 9pt; margin: 4mm 0 1.5mm; font-weight: 700; }
+  p { margin: 0 0 2mm; }
+  .note { color: var(--soft); font-size: 7.8pt; margin-top: 1.5mm; }
+  table { width: 100%; border-collapse: collapse; margin: 0 0 2mm; }
+  th { text-align: left; font-weight: 700; font-size: 7.4pt; text-transform: uppercase; letter-spacing: 0.04em;
+       color: var(--soft); border-bottom: 0.8pt solid var(--ink); padding: 1mm 1.2mm; }
+  td { border-bottom: 0.5pt solid var(--line); padding: 1.15mm 1.2mm; vertical-align: top; }
+  tr:last-child td { border-bottom: 0.8pt solid var(--ink); }
+  td.n { width: 6mm; text-align: right; color: var(--soft); }
+  td.k { font-weight: 700; white-space: nowrap; }
+  td.w, td.led { white-space: nowrap; }
+  td.c { text-align: center; }
+  .sw { display: inline-block; width: 3.2mm; height: 3.2mm; border-radius: 50%; vertical-align: -0.6mm;
+        margin-right: 1.4mm; border: 0.4pt solid rgba(0,0,0,0.35); }
+  .tight td { padding-top: 0.9mm; padding-bottom: 0.9mm; }
+  .cents { font-family: "CF Cronica Mono", "CF Crónica Mono", Menlo, monospace; font-size: 7.6pt; white-space: nowrap; }
+  ol { margin: 0 0 2mm; padding-left: 5mm; }
+  ol li { margin-bottom: 1mm; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .foot { margin-top: 5mm; color: var(--soft); font-size: 7.6pt; }
+</style>
+</head>
+<body>
+
+<!-- 1 · Presentación y controles -->
+<section>
+  <h1>Esporas para Melon</h1>
+  <p class="sub">Firmware para el módulo Melon de wgd modular</p>
+  <p>Este firmware convierte el Melon en un instrumento con doce sonidos de Esporas: cuerdas pulsadas y percusiones afinadas. Cada golpe toca una nota, y las notas anteriores siguen sonando mientras se apagan.</p>
+
+  <table class="tight" style="margin:2mm 0 4mm">
+    <tr><th>Dato</th><th>Valor</th></tr>
+    <tr><td class="k">Sonidos</td><td class="num">12</td></tr>
+    <tr><td class="k">Notas a la vez</td><td class="num">4</td></tr>
+    <tr><td class="k">Modos de afinación</td><td><span class="num">3</span> (escala, cromática, libre)</td></tr>
+    <tr><td class="k">Entrada de nota</td><td>CV <span class="num">1V/oct</span></td></tr>
+    <tr><td class="k">Memoria</td><td>Sonido y modo de afinación, al apagar</td></tr>
+  </table>
+
+  <h2>Controles</h2>
+  <table class="tight">
+    <tr><th>Control</th><th>Qué hace</th></tr>
+    <tr><td class="k">IN1</td><td>Toca una nota.</td></tr>
+    <tr><td class="k">IN2</td><td>En los sonidos con dos instrumentos toca el segundo, con la misma fuerza y volumen que IN1. En los demás toca una nota acentuada, más fuerte y más brillante.</td></tr>
+    <tr><td class="k">Botón</td><td>Cambia de sonido y de modo de afinación (ver la tabla Botón, página 4).</td></tr>
+    <tr><td class="k">P3 + CV</td><td>La nota. El CV toca melodías y P3 transpone.</td></tr>
+    <tr><td class="k">P1</td><td>Fuerza del golpe, sobre todo como timbre: a la izquierda suave y oscuro, a la derecha brillante y con más ataque. El volumen cambia unos <span class="num">3</span> dB en todo el recorrido.</td></tr>
+    <tr><td class="k">P2</td><td>Largo de las notas: a la izquierda cortas, a la derecha largas. Cambia también las notas que ya suenan. En el pizzicato el mínimo es de unos <span class="num">100</span> ms.</td></tr>
+    <tr><td class="k">OUT</td><td>Salida de audio.</td></tr>
+  </table>
+  <p class="note">La nota y la fuerza se toman en el momento de cada golpe.</p>
+
+</section>
+
+<!-- 2 · Sonidos -->
+<section>
+  <h2>Sonidos</h2>
+  <table>
+    <tr><th></th><th>Sonido</th><th>LED</th><th>Con IN2</th><th>Escala</th></tr>
+    <tr><td class="n">1</td><td class="k">Handpan</td><td class="led"><span class="sw" style="background:#20C8FF"></span>cian</td><td>Handpan con gu, más grave y resonante</td><td>Kurd</td></tr>
+    <tr><td class="n">2</td><td class="k">Gamelán</td><td class="led"><span class="sw" style="background:#FF2AA0"></span>magenta</td><td>Campanas de Bali</td><td>Slendro</td></tr>
+    <tr><td class="n">3</td><td class="k">Balafón</td><td class="led"><span class="sw" style="background:#30FF40"></span>verde</td><td>Golpe acentuado</td><td>Equiheptatónica</td></tr>
+    <tr><td class="n">4</td><td class="k">Likembé</td><td class="led"><span class="sw" style="background:#FFD000"></span>amarillo</td><td>Golpe acentuado</td><td>Mayor</td></tr>
+    <tr><td class="n">5</td><td class="k">Sanza</td><td class="led"><span class="sw" style="background:#A05020"></span>café</td><td>Golpe acentuado con el zumbido de la membrana</td><td>Equiheptatónica</td></tr>
+    <tr><td class="n">6</td><td class="k">Mbira</td><td class="led"><span class="sw" style="background:#C0C0C0"></span>gris</td><td>Golpe acentuado; las latitas suenan siempre, más fuertes y largas</td><td>Mayor</td></tr>
+    <tr><td class="n">7</td><td class="k">Ronroco</td><td class="led"><span class="sw" style="background:#FF7A00"></span>ámbar</td><td>Charango, una octava arriba</td><td>Pentatónica menor</td></tr>
+    <tr><td class="n">8</td><td class="k">Kora</td><td class="led"><span class="sw" style="background:#FF3010"></span>rojo</td><td>Golpe acentuado</td><td>Mayor</td></tr>
+    <tr><td class="n">9</td><td class="k">Koto</td><td class="led"><span class="sw" style="background:#8040FF"></span>violeta</td><td>La nota sube un semitono y vuelve</td><td>Hirajoshi</td></tr>
+    <tr><td class="n">10</td><td class="k">Guitarrón</td><td class="led"><span class="sw" style="background:#0040FF"></span>azul</td><td>Diablitos</td><td>Mayor</td></tr>
+    <tr><td class="n">11</td><td class="k">Pizzicato</td><td class="led"><span class="sw" style="background:#60FFC0"></span>menta</td><td>Golpe acentuado</td><td>Menor</td></tr>
+    <tr><td class="n">12</td><td class="k">Santur</td><td class="led"><span class="sw" style="background:#FFFFFF"></span>blanco</td><td>Golpe acentuado</td><td>Shur</td></tr>
+  </table>
+  <p class="note">Después del sonido 12 viene el 1, y antes del 1 está el 12.</p>
+
+  <h3>IN1 e IN2 al mismo tiempo</h3>
+  <table class="tight">
+    <tr><th>Sonidos</th><th>Las dos notas</th></tr>
+    <tr><td class="k">Gamelán, Guitarrón</td><td>La segunda llega un poco después, como un rasgueo.</td></tr>
+    <tr><td class="k">Los demás</td><td>Llegan juntas.</td></tr>
+  </table>
+  <p class="note">Ejemplo con un divisor de clock: la salida rápida a IN1 y la lenta a IN2. Algunas notas se doblan con el segundo instrumento.</p>
+</section>
+
+<!-- 3 · Afinaciones -->
+<section>
+  <h2>Escalas</h2>
+  <p>Cada sonido usa la escala de su instrumento en Esporas, con Do como base. Los números son cents sobre Do; entre paréntesis, la nota de piano más cercana y su desvío.</p>
+  <table>
+    <tr><th>Escala</th><th>Sonidos</th><th>Notas</th></tr>
+    <tr><td class="k">Kurd</td><td class="w">1</td><td>Do Re Mi♭ Fa Sol La♭ Si♭</td></tr>
+    <tr><td class="k">Slendro</td><td class="w">2</td><td><span class="cents">0 240 480 720 960</span><br>Do (Re +40) (Fa −20) (Sol +20) (Si♭ −40)</td></tr>
+    <tr><td class="k">Equi&shy;heptatónica</td><td class="w">3, 5</td><td><span class="cents">0 171 343 514 686 857 1029</span><br>Do (Re −29) (Mi♭ +43) (Fa +14) (Sol −14) (La −43) (Si♭ +29)</td></tr>
+    <tr><td class="k">Mayor</td><td class="w">4, 6, 8, 10</td><td>Do Re Mi Fa Sol La Si</td></tr>
+    <tr><td class="k">Pentatónica menor</td><td class="w">7</td><td>Do Mi♭ Fa Sol Si♭</td></tr>
+    <tr><td class="k">Hirajoshi</td><td class="w">9</td><td>Do Re Mi♭ Sol La♭</td></tr>
+    <tr><td class="k">Menor</td><td class="w">11</td><td>Do Re Mi♭ Fa Sol La♭ Si♭</td></tr>
+    <tr><td class="k">Shur</td><td class="w">12</td><td><span class="cents">0 150 300 500 700 800 1000</span><br>Do (Re −50) Mi♭ Fa Sol La♭ Si♭</td></tr>
+  </table>
+  <p class="note">Slendro, equiheptatónica y shur tienen notas que no existen en el piano.</p>
+
+  <h2 style="margin-top:5mm">Modos de afinación</h2>
+  <table>
+    <tr><th>Modo</th><th>Qué hace</th><th>Parpadeos</th><th>Notas cortas</th></tr>
+    <tr><td class="k">Escala</td><td>Las notas se ajustan a la escala del sonido.</td><td class="num c">2</td><td class="num c">2</td></tr>
+    <tr><td class="k">Cromática</td><td>Las notas se ajustan a los semitonos.</td><td class="num c">1</td><td class="num c">1</td></tr>
+    <tr><td class="k">Libre</td><td>Las notas siguen el CV sin ajuste, con cualquier altura intermedia. Sirve para deslizar la altura o para afinaciones propias.</td><td class="num c">3</td><td class="num c">3</td></tr>
+  </table>
+  <p class="note">Con el botón apretado 5 s se pasa al modo siguiente: escala, cromática, libre y de nuevo escala.</p>
+</section>
+
+<!-- 4 · LED, memoria, carga -->
+<section>
+  <h2>Botón</h2>
+  <table class="tight">
+    <tr><th>Pulsación</th><th>Tiempo</th><th>Qué hace</th></tr>
+    <tr><td class="k">Corta</td><td class="w"><span class="num">&lt;2</span> s</td><td>Sonido siguiente.</td></tr>
+    <tr><td class="k">Larga</td><td class="w"><span class="num">2–5</span> s</td><td>Sonido anterior. Desde los 2 s el LED se pone blanco suave.</td></tr>
+    <tr><td class="k">Muy larga</td><td class="w"><span class="num">5</span> s</td><td>Modo de afinación siguiente.</td></tr>
+  </table>
+
+  <h2 style="margin-top:5mm">LED</h2>
+  <table>
+    <tr><th>El LED muestra</th><th>Cuándo</th></tr>
+    <tr><td class="k">Color del sonido</td><td>Siempre, tenue en reposo (ver la tabla de sonidos).</td></tr>
+    <tr><td class="k">Destello del color</td><td>Con cada golpe; sigue el nivel de la salida.</td></tr>
+    <tr><td class="k">Blanco suave</td><td>Botón apretado más de 2 s: al soltar, sonido anterior.</td></tr>
+    <tr><td class="k">Parpadeos blancos</td><td>Cambio de modo de afinación (ver la tabla de modos).</td></tr>
+  </table>
+
+  <h2 style="margin-top:5mm">Memoria</h2>
+  <table class="tight">
+    <tr><th>Se guarda al apagar</th></tr>
+    <tr><td>Sonido</td></tr>
+    <tr><td>Modo de afinación</td></tr>
+  </table>
+
+  <h2 style="margin-top:5mm">Cargar el firmware</h2>
+  <ol>
+    <li>Saca el Melon del rack o desconecta su alimentación. No conectes USB y rack al mismo tiempo.</li>
+    <li>Mantén apretado el botón <b>B</b> de la placa y conecta el cable USB al computador.</li>
+    <li>Aparece un disco nuevo. Copia ahí el archivo <span class="mono">esporas.uf2</span>.</li>
+    <li>La placa se reinicia sola con el firmware nuevo.</li>
+  </ol>
+
+  <h2 style="margin-top:5mm">Créditos</h2>
+  <table class="tight">
+    <tr><td class="k">Sonidos</td><td>Banco de Esporas, de Joaquín Contreras Soto</td></tr>
+    <tr><td class="k">Módulo</td><td>Melon de wgd modular, basado en el MOD2 de HAGIWO</td></tr>
+    <tr><td class="k">Salida de audio</td><td>Parte del firmware String Mouth, de s0ca</td></tr>
+  </table>
+</section>
+
+</body>
+</html>
