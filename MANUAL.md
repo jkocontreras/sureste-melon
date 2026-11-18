@@ -39,7 +39,7 @@ Después del sonido 12 viene el 1, y antes del 1 está el 12.
 
 ## IN1 e IN2 al mismo tiempo
 
-Si IN1 e IN2 llegan juntos suenan dos notas, una de cada entrada. En el gamelán y el guitarrón la segunda nota llega un poco después, como un rasgueo. En los demás sonidos llegan juntas.
+Si IN1 e IN2 llegan juntos suenan dos notas, una de cada entrada. En el gamelán y el guitarrón la nota de IN2 entra 18 ms después, como un rasgueo. En los demás sonidos llegan juntas.
 
 Un ejemplo con un divisor de clock: la salida rápida a IN1 y la lenta a IN2. Así algunas notas se doblan con el segundo instrumento.
 
@@ -56,6 +56,40 @@ Hay tres modos de afinación. Con el botón apretado 5 segundos se pasa al sigui
 | Libre | Las notas siguen el CV sin ajuste, con cualquier altura intermedia. Sirve para deslizar la altura o para afinaciones propias. | 3 parpadeos y 3 notas cortas |
 
 Después de libre se vuelve a escala.
+
+## Cómo suena cada golpe
+
+### Notas a la vez
+
+| Situación | Qué pasa |
+|---|---|
+| Hasta 4 notas | Cada nota sigue sonando hasta el final de su cola. |
+| Llega una quinta nota | La nota más antigua se apaga con un fundido de unos 3,5 ms. |
+| Golpes muy rápidos | Si el módulo no alcanza a preparar la nota, ese golpe no suena. Con ritmos normales casi no ocurre. |
+
+### Rasgueo dentro de un golpe
+
+| Sonido | Cómo entran las cuerdas |
+|---|---|
+| Ronroco | La segunda cuerda del par entra 1,5 ms después. |
+| Guitarrón | Tres cuerdas al unísono entre 0 y 9 ms, las octavas entre 13 y 22 ms y una cuerda más aguda hacia los 24 ms. |
+| Diablitos | Cuatro cuerdas (nota, octava, quinta arriba y dos octavas), una cada 10 ms. |
+| Los demás | Todas las cuerdas o modos entran juntos. |
+
+### Variación orgánica
+
+En todos los sonidos, cada golpe cambia un poco, así dos golpes iguales no suenan idénticos.
+
+| Qué varía | Cuánto |
+|---|---|
+| Fuerza del golpe (timbre) | ±8 % |
+| Nivel | 0 a −2 dB |
+| Balance de armónicos o parciales | ±20 % |
+| Punto de pulsación (cuerdas) | ±6 % |
+| Uña o yema, ruido del ataque (cuerdas) | ±25 % |
+| Momento de entrada | 0 a 3 ms de retraso |
+
+Los retrasos del rasgueo se suman a este momento de entrada.
 
 ## LED
 

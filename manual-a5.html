@@ -60,7 +60,7 @@
     <tr><th>Control</th><th>Qué hace</th></tr>
     <tr><td class="k">IN1</td><td>Toca una nota.</td></tr>
     <tr><td class="k">IN2</td><td>En los sonidos con dos instrumentos toca el segundo, con la misma fuerza y volumen que IN1. En los demás toca una nota acentuada, más fuerte y más brillante.</td></tr>
-    <tr><td class="k">Botón</td><td>Cambia de sonido y de modo de afinación (ver la tabla Botón, página 4).</td></tr>
+    <tr><td class="k">Botón</td><td>Cambia de sonido y de modo de afinación (ver la tabla Botón, página 5).</td></tr>
     <tr><td class="k">P3 + CV</td><td>La nota. El CV toca melodías y P3 transpone.</td></tr>
     <tr><td class="k">P1</td><td>Fuerza del golpe, sobre todo como timbre: a la izquierda suave y oscuro, a la derecha brillante y con más ataque. El volumen cambia unos <span class="num">3</span> dB en todo el recorrido.</td></tr>
     <tr><td class="k">P2</td><td>Largo de las notas: a la izquierda cortas, a la derecha largas. Cambia también las notas que ya suenan. En el pizzicato el mínimo es de unos <span class="num">100</span> ms.</td></tr>
@@ -93,7 +93,7 @@
   <h3>IN1 e IN2 al mismo tiempo</h3>
   <table class="tight">
     <tr><th>Sonidos</th><th>Las dos notas</th></tr>
-    <tr><td class="k">Gamelán, Guitarrón</td><td>La segunda llega un poco después, como un rasgueo.</td></tr>
+    <tr><td class="k">Gamelán, Guitarrón</td><td>La de IN2 entra <span class="num">18</span> ms después, como un rasgueo.</td></tr>
     <tr><td class="k">Los demás</td><td>Llegan juntas.</td></tr>
   </table>
   <p class="note">Ejemplo con un divisor de clock: la salida rápida a IN1 y la lenta a IN2. Algunas notas se doblan con el segundo instrumento.</p>
@@ -124,6 +124,40 @@
     <tr><td class="k">Libre</td><td>Las notas siguen el CV sin ajuste, con cualquier altura intermedia. Sirve para deslizar la altura o para afinaciones propias.</td><td class="num c">3</td><td class="num c">3</td></tr>
   </table>
   <p class="note">Con el botón apretado 5 s se pasa al modo siguiente: escala, cromática, libre y de nuevo escala.</p>
+</section>
+
+<!-- Cómo suena cada golpe -->
+<section>
+  <h2>Cómo suena cada golpe</h2>
+  <h3 style="margin-top:0">Notas a la vez</h3>
+  <table class="tight">
+    <tr><th>Situación</th><th>Qué pasa</th></tr>
+    <tr><td class="k">Hasta 4 notas</td><td>Cada nota sigue sonando hasta el final de su cola.</td></tr>
+    <tr><td class="k">Llega una quinta nota</td><td>La nota más antigua se apaga con un fundido de unos 3,5 ms.</td></tr>
+    <tr><td class="k">Golpes muy rápidos</td><td>Si el módulo no alcanza a preparar la nota, ese golpe no suena. Con ritmos normales casi no ocurre.</td></tr>
+  </table>
+
+  <h3>Rasgueo dentro de un golpe</h3>
+  <table class="tight">
+    <tr><th>Sonido</th><th>Cómo entran las cuerdas</th></tr>
+    <tr><td class="k">Ronroco</td><td>La segunda cuerda del par entra 1,5 ms después.</td></tr>
+    <tr><td class="k">Guitarrón</td><td>Tres cuerdas al unísono entre <span class="num">0</span> y <span class="num">9</span> ms, las octavas entre <span class="num">13</span> y <span class="num">22</span> ms y una cuerda más aguda hacia los <span class="num">24</span> ms.</td></tr>
+    <tr><td class="k">Diablitos</td><td>Cuatro cuerdas (nota, octava, quinta arriba y dos octavas), una cada <span class="num">10</span> ms.</td></tr>
+    <tr><td class="k">Los demás</td><td>Todas las cuerdas o modos entran juntos.</td></tr>
+  </table>
+
+  <h3>Variación orgánica</h3>
+  <p>En todos los sonidos, cada golpe cambia un poco, así dos golpes iguales no suenan idénticos.</p>
+  <table class="tight">
+    <tr><th>Qué varía</th><th>Cuánto</th></tr>
+    <tr><td class="k">Fuerza del golpe (timbre)</td><td class="w">±<span class="num">8</span> %</td></tr>
+    <tr><td class="k">Nivel</td><td class="w"><span class="num">0</span> a −<span class="num">2</span> dB</td></tr>
+    <tr><td class="k">Balance de armónicos o parciales</td><td class="w">±<span class="num">20</span> %</td></tr>
+    <tr><td class="k">Punto de pulsación (cuerdas)</td><td class="w">±<span class="num">6</span> %</td></tr>
+    <tr><td class="k">Uña o yema, ruido del ataque (cuerdas)</td><td class="w">±<span class="num">25</span> %</td></tr>
+    <tr><td class="k">Momento de entrada</td><td class="w"><span class="num">0</span> a <span class="num">3</span> ms de retraso</td></tr>
+  </table>
+  <p class="note">Los retrasos del rasgueo se suman a este momento de entrada.</p>
 </section>
 
 <!-- 4 · LED, memoria, carga -->
