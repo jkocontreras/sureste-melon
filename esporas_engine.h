@@ -42,19 +42,22 @@ static const int WARP_LEN = 512, WARP_MASK = 511, WARP_LOOK = 384;  // room for 
 enum Engine : uint8_t {
   HANDPAN = 0, HANDPAN_GU, GAMELAN, GAMBALI, BALAFON, LIKEMBE, SANZA, MBIRA,
   RONROCO, CHARANGO, KORA, KOTO, GUITARRON, DIABLITOS, PIZZ, SANTUR,
+  METAL, MADERA, MARIMBA_OAX, CUENCOS,  // modales tipo Rings y cuencos (2026-11-21)
   NUM_ENGINES, NO_ENGINE = 0xFF
 };
 
 static const char* const ENGINE_NAMES[NUM_ENGINES] = {
   "handpan", "handpan_gu", "gamelan", "gambali", "balafon", "likembe", "sanza", "mbira",
-  "ronroco", "charango", "kora", "koto", "guitarron", "diablitos", "pizz", "santur"};
+  "ronroco", "charango", "kora", "koto", "guitarron", "diablitos", "pizz", "santur",
+  "metal", "madera", "marimba_oaxaca", "cuencos"};
 
 // What the button steps through. In a pair, accented notes play b.
 struct Sound { uint8_t a, b; };
 static const Sound SOUNDS[] = {
   {HANDPAN, HANDPAN_GU}, {GAMELAN, GAMBALI}, {BALAFON, NO_ENGINE}, {LIKEMBE, NO_ENGINE},
   {SANZA, NO_ENGINE},    {MBIRA, NO_ENGINE}, {RONROCO, CHARANGO}, {KORA, NO_ENGINE},
-  {KOTO, NO_ENGINE},     {GUITARRON, DIABLITOS}, {PIZZ, NO_ENGINE}, {SANTUR, NO_ENGINE}};
+  {KOTO, NO_ENGINE},     {GUITARRON, DIABLITOS}, {PIZZ, NO_ENGINE}, {SANTUR, NO_ENGINE},
+  {METAL, NO_ENGINE},    {MADERA, NO_ENGINE},    {MARIMBA_OAX, NO_ENGINE}, {CUENCOS, NO_ENGINE}};
 static const int NUM_SOUNDS = sizeof(SOUNDS) / sizeof(SOUNDS[0]);
 
 static inline float clampf(float x, float lo, float hi) { return x < lo ? lo : (x > hi ? hi : x); }
@@ -309,6 +312,15 @@ struct Sub {
 
   bool hasBuzz;
   Buzz buzz;
+
+  // ── banco de filtros tipo Rings (Mutable Instruments, Emilie Gillet, MIT; rings/dsp/resonator.cc) ──
+  // Metal, Madera y Marimba de Oaxaca. Mismo cálculo que el prototipo en JavaScript (tools/instrumento-overlay.html, fabricaRings).
+  static const int RMAX = 24;
+  int nRings;
+  float rPf[RMAX], rQ[RMAX], rG[RMAX], rR[RMAX], rH[RMAX], rA[RMAX], rS1[RMAX], rS2[RMAX];
+  float exG, exR, exH, exS1, exS2, exImp, malLp, malAmp, malA;
+  // membrana del resonador (marimba de Oaxaca): ruido por la envolvente de la tecla, dos resonadores a 2,1 y 3,4 kHz
+  bool hasMemb; float mB1, mB2, mD1, mD2, mP1, mP2, mQ1, mQ2, mTh, mCant;
 
   // engine-specific
   float tA, tB, bod, reg, lp;
@@ -673,11 +685,89 @@ struct Sub {
     if ((h = addString(freq * 2.0f, 0.2f, bright * 0.7f, t60 * 1.1f, 0.06f * c, 0.0f, 0.5f, 0.0f))) h->bypass = true;
   }
 
+  // rigidez de los parciales según Structure (lut_stiffness de Rings)
+  static float ringsRigidez(float st) {
+    if (st < 0.25f) return -(0.25f - st) * 0.25f;
+    if (st < 0.3f) return 0.0f;
+    if (st < 0.9f) { float g = (st - 0.3f) / 0.6f; return 0.01f * powf(10.0f, g * 2.005f) - 0.01f; }
+    float g = (st - 0.9f) / 0.1f; return 1.5f - cosf(g * g * PI_F) / 2.0f;
+  }
+  static inline float svfStep(float g, float r, float h, float x, float& s1, float& s2, float& lp) {
+    float hp = (x - (r + g) * s1 - s2) * h, bp = g * hp + s1;
+    s1 = g * hp + bp; lp = g * bp + s2; s2 = g * bp + lp;
+    return bp;
+  }
+  void ringsCoef(int i, float qMul) {
+    float q = 1.0f + rPf[i] * rQ[i] * qMul;
+    float g = tanf(PI_F * fminf(rPf[i], 0.499f)), r = 1.0f / q;
+    rG[i] = g; rR[i] = r; rH[i] = 1.0f / (1.0f + r * g + g * g);
+  }
+  // estructura, brillo (brightness del parche), pos (toma), rel (T60 de la fundamental en 220 Hz; la ley de registro lo escala),
+  // res/resT (resonador de la tecla: peso y veces el T60), mazo (golpe de mazo), memb (cantidad de zumbido de la membrana)
+  void setupRings(float estructura, float brillo, float pos, float rel, float res, float resT, float mazo, float memb) {
+    float f0 = freq / sr;
+    float relSec = rel * clampf(powf(220.0f / freq, 0.4f), 0.35f, 2.2f);
+    float q = fmaxf(60.0f, relSec * sr * PI_F / 6.91f);
+    float q0 = q;
+    float rig = ringsRigidez(estructura), est = 1.0f, arm = f0;
+    float att = powf(1.0f - estructura, 8.0f);
+    float b = brillo * brillo * (1.0f - 0.2f * att);
+    float qLoss = b * (2.0f - b) * 0.85f + 0.15f;
+    float qRate = estructura * (2.0f - estructura) * 0.1f;
+    nRings = 0;
+    for (int i = 0; i < 64; i++) {
+      float pf = arm * est;
+      if (pf >= 0.49f) break;
+      float t60 = 6.91f * (1.0f / (PI_F * pf) + q / PI_F) / sr;
+      if ((i < 3 || t60 > 0.012f) && nRings < RMAX) {
+        int k = nRings++;
+        rPf[k] = pf; rQ[k] = q; rA[k] = 0.5f + 0.5f * cosf(2.0f * PI_F * pos * i);
+        rS1[k] = rS2[k] = 0.0f; ringsCoef(k, 1.0f);
+      }
+      est += rig; rig *= rig < 0 ? 0.93f : 0.98f;
+      qLoss += qRate * (1.0f - qLoss); arm += f0; q *= qLoss;
+    }
+    if (res > 0.0f && nRings < RMAX) {            // resonador de la tecla: un modo más en f0, de mayor Q
+      int k = nRings++; float qr = q0 * resT;
+      rPf[k] = f0; rQ[k] = qr; rA[k] = res * (1.0f + f0 * q0) / (1.0f + f0 * qr);
+      rS1[k] = rS2[k] = 0.0f; ringsCoef(k, 1.0f);
+    }
+    // excitación: impulso por un pasabajos (Q 1,5) a f0·2^((c−0,5)·8), c = b(2−b)
+    float c = brillo * (2.0f - brillo), fcEx = fminf(f0 * powf(2.0f, (c - 0.5f) * 8.0f), 0.499f);
+    exImp = 0.25f * powf(2.0f, fcEx * fcEx * 2.0f) / fcEx;
+    exG = tanf(PI_F * fcEx); exR = 1.0f / 1.5f; exH = 1.0f / (1.0f + exR * exG + exG * exG); exS1 = exS2 = 0.0f;
+    burstLen = (int)fminf(4096.0f, ceilf(14.0f * 1.5f / (PI_F * fcEx)) + 16.0f);
+    // golpe de mazo: ruido de 12 ms con pasabajos a ~5·f0
+    trN = mazo > 0.0f ? (int)(sr * 0.012f) : 0; malAmp = mazo; malLp = 0.0f;
+    malA = fminf(0.9f, 2.0f * PI_F * fminf(freq * 5.0f, 4000.0f) / sr);
+    hasMemb = memb > 0.0f;
+    if (hasMemb) {
+      float w1 = 2.0f * PI_F * 2100.0f / sr, w2 = 2.0f * PI_F * 3400.0f / sr, r1 = 0.92f, r2 = 0.93f;
+      mB1 = 2.0f * r1 * cosf(w1); mB2 = -r1 * r1; mD1 = 2.0f * r2 * cosf(w2); mD2 = -r2 * r2;
+      mP1 = mP2 = mQ1 = mQ2 = 0.0f; mCant = memb; mTh = 0.06f / n2;
+    }
+  }
+  void ringsDecay(float mul) { for (int i = 0; i < nRings; i++) ringsCoef(i, mul); }
+  // cuencos tibetanos: modos de un cascarón (1, 2,71, 5,25, 8,7, 12,6), cada uno un par casi igual (el batido)
+  void setupCuencos() {
+    static const float R[5] = {1.0f, 2.71f, 5.25f, 8.7f, 12.6f}, A[5] = {1.0f, 0.55f, 0.3f, 0.16f, 0.08f}, CAIDA[5] = {1.0f, 0.5f, 0.28f, 0.16f, 0.1f};
+    const float dureza = 0.35f + 0.5f * 1.3f, split = 0.35f + 0.5f * 1.9f, rel = 2.5f;
+    float t60 = fmaxf(0.3f, fminf(8.0f, rel * powf(220.0f / freq, 0.35f)));
+    for (int k = 0; k < 5; k++) {
+      float fk = freq * R[k], ak = A[k] * fminf(2.2f, powf(dureza, k * 0.9f)), dk = split * powf(R[k], 0.6f);
+      for (int j = 0; j < 2; j++) {
+        float f = fk + (j ? 0.5f : -0.5f) * dk, T = t60 * CAIDA[k] * (j ? 1.02f : 0.98f);
+        addMode(f, ak * (j ? 0.5f : 1.0f), T / NOTE_SEC, k == 0 ? FUND : OVER);
+      }
+    }
+    makeBurst(0.003f, 0.08f + 0.5f * 0.6f);
+  }
+
   void start(float sampleRate, uint8_t engine, float f, float v, uint32_t seed, float* arena, int arenaLeft,
              float gain1, float gain2, bool acc = false) {
     sr = sampleRate; eng = engine; freq = f; vel = v; rng.s = seed; accent = acc;
     n = ns = 0; nModes = nStr = nPeaks = 0; burstLen = 0; onsetN = 0; trN = 0;
-    hasMellow = hasWarp = hasBuzz = latOn = vibOn = false;
+    hasMellow = hasWarp = hasBuzz = latOn = vibOn = false; nRings = 0; hasMemb = false;
     satDrv = 0.0f; byp = 0.0f; lastA = 0.0f; lp = 0.0f;
     mem = arena; memLeft = arenaLeft;
     n1 = gain1; n2 = gain2;
@@ -697,6 +787,10 @@ struct Sub {
       case GUITARRON:  setupGuitarron(); break;
       case DIABLITOS:  setupDiablitos(); break;
       case PIZZ:       setupPizz(); break;
+      case METAL:      setupRings(0.78f, 0.45f, 0.12f, 2.5f, 0.0f, 1.0f, 0.0f, 0.0f); break;
+      case MADERA:     setupRings(0.91f, 0.40f, 0.22f, 0.75f, 0.0f, 1.0f, 0.5f, 0.0f); break;
+      case MARIMBA_OAX: setupRings(0.91f, 0.42f, 0.20f, 1.0f, 0.6f, 1.6f, 0.35f, 0.8f); break;
+      case CUENCOS:    setupCuencos(); break;
       default:         setupSantur(); break;
     }
     if (hasWarp) {
@@ -710,6 +804,7 @@ struct Sub {
     // the far left was far too short); the rest of the travel is spread up to x1
     if (eng == PIZZ) mul = PIZZ_MIN_DECAY + (1.0f - PIZZ_MIN_DECAY) * (mul - 0.02f) / 0.98f;
     for (int i = 0; i < nStr; i++) str[i].setDecay(mul);
+    if (nRings) ringsDecay(mul);
     for (int i = 0; i < nModes; i++) {
       Mode& m = modes[i];
       float t = m.kind == BODY ? m.t60 : m.t60 * mul;
@@ -737,6 +832,14 @@ struct Sub {
         s += y * m.g;
       }
     }
+    if (nRings > 1 && (ns & 255) == 255 && ns > burstLen) {   // quita el último modo cuando ya no suena (evita números subnormales)
+      if (fabsf(rS1[nRings - 1]) + fabsf(rS2[nRings - 1]) < 1e-7f) nRings--;
+    }
+    if (nRings) {
+      float lp, x = 0.0f;
+      if (ns < burstLen) { x = svfStep(exG, exR, exH, ns == 0 ? exImp : 0.0f, exS1, exS2, lp); x = lp * 0.125f; }
+      for (int i = 0; i < nRings; i++) { float l2; s += rA[i] * svfStep(rG[i], rR[i], rH[i], x, rS1[i], rS2[i], l2); }
+    }
     byp = 0.0f;
     for (int i = 0; i < nStr; i++) {
       float v = str[i].run();
@@ -749,6 +852,10 @@ struct Sub {
   // transients added before n1 and the body filters
   ESP_FAST float attack() {
     if (n >= trN) return 0.0f;
+    if (nRings && malAmp > 0.0f) {                       // golpe de mazo de la madera y la marimba
+      malLp += malA * (rng.bip() - malLp);
+      return malAmp * (0.8f / n2) * malLp * expf(-(float)n / (0.0018f * sr));
+    }
     switch (eng) {
       case HANDPAN_GU: {
         float src = n < burstLen ? rng.bip() : 0.0f;
@@ -849,6 +956,13 @@ struct Sub {
       s += r * latAmt * env;
     }
     if (hasBuzz) s = buzz.run(s, rng);
+    if (hasMemb) {
+      float x = fmaxf(0.0f, fabsf(s) - mTh) * rng.bip() * mCant;
+      float ya = x + mB1 * mP1 + mB2 * mP2; mP2 = mP1; mP1 = ya;
+      float yb = x + mD1 * mQ1 + mD2 * mQ2; mQ2 = mQ1; mQ1 = yb;
+      if (fabsf(mP1) + fabsf(mQ1) < 1e-20f) { mP1 = mP2 = mQ1 = mQ2 = 0.0f; }
+      s += (ya + yb) * 0.12f;
+    }
     n++;
     return s * n2;
   }

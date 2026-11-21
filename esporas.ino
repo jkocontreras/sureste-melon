@@ -1,10 +1,13 @@
 /*
-ESPORAS — twelve sounds from the Esporas sound bank for Melon / MOD2 (XIAO RP2350)
+ESPORAS — sixteen sounds from the Esporas sound bank for Melon / MOD2 (XIAO RP2350)
 
  1 handpan (+ gu)      2 gamelan (+ Bali bells)   3 balafon      4 likembe
  5 sanza               6 mbira                     7 ronroco (+ charango)
  8 kora                9 koto                     10 guitarron (+ diablitos)
 11 pizzicato          12 santur
+13 metal (brass bar)  14 madera (wood bar)    15 Oaxaca marimba          16 singing bowls
+13 to 16 (2026-11-21): the Rings-type modal bank (Mutable Instruments Rings, Emilie Gillet, MIT) and the bowls, see
+Esporas/docs/Esporas_rings_investigacion.md. Scales of 13 to 15 are provisional.
 In the four pairs an accent on IN2 plays the second instrument.
 Up to four notes ring at once: a new trigger never cuts the tails.
 
@@ -107,6 +110,10 @@ static const uint32_t COLORS[esp::NUM_SOUNDS] = {
   0x0040FF,  // guitarron: blue
   0x60FFC0,  // pizzicato: mint
   0xFFFFFF,  // santur: white
+  0xFFB000,  // metal: brass
+  0x9A5A28,  // madera: wood
+  0xFF6A30,  // marimba de Oaxaca: terracotta
+  0xC8A040,  // cuencos: bronze
 };
 
 static inline float clamp01(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x); }
@@ -257,6 +264,7 @@ static const Scale SC_BALA = {7, {0, 171.4f, 342.9f, 514.3f, 685.7f, 857.1f, 102
 static const Scale SC_MAY  = {7, {0, 200, 400, 500, 700, 900, 1100}};
 static const Scale SC_MEN  = {7, {0, 200, 300, 500, 700, 800, 1000}};
 static const Scale SC_PEM  = {5, {0, 300, 500, 700, 1000}};
+static const Scale SC_PENT = {5, {0, 200, 400, 700, 900}};
 static const Scale SC_HIRA = {5, {0, 200, 300, 700, 800}};
 static const Scale SC_SHUR = {7, {0, 150, 300, 500, 700, 800, 1000}};
 static const Scale* const SOUND_SCALE[esp::NUM_SOUNDS] = {
@@ -272,6 +280,10 @@ static const Scale* const SOUND_SCALE[esp::NUM_SOUNDS] = {
   &SC_MAY,   // guitarron
   &SC_MEN,   // pizzicato
   &SC_SHUR,  // santur
+  &SC_PEM,   // metal (provisional)
+  &SC_PENT,  // madera (provisional)
+  &SC_MAY,   // marimba de Oaxaca (provisional)
+  &SC_PENT,  // cuencos
 };
 
 // Nearest note of the sound's scale (root C) to a pitch in MIDI semitones; returns Hz.

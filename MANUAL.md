@@ -1,6 +1,6 @@
 # Esporas para Melon
 
-Este firmware convierte el Melon en un instrumento con doce sonidos de Esporas: cuerdas pulsadas y percusiones afinadas. Cada golpe toca una nota, y las notas anteriores siguen sonando mientras se apagan. Pueden sonar hasta cuatro notas a la vez.
+Este firmware convierte el Melon en un instrumento con dieciséis sonidos de Esporas: cuerdas pulsadas, percusiones afinadas, barras de metal y de madera y cuencos. Cada golpe toca una nota, y las notas anteriores siguen sonando mientras se apagan. Pueden sonar hasta cuatro notas a la vez.
 
 ## Controles
 
@@ -34,8 +34,14 @@ La nota y la fuerza se toman en el momento de cada golpe.
 | 10 | Guitarrón | Diablitos | Mayor |
 | 11 | Pizzicato | Golpe acentuado | Menor |
 | 12 | Santur | Golpe acentuado | Shur |
+| 13 | Metal (barra de latón) | Golpe acentuado | Pentatónica menor |
+| 14 | Madera (barra) | Golpe acentuado | Pentatónica mayor |
+| 15 | Marimba de Oaxaca | Golpe acentuado | Mayor |
+| 16 | Cuencos | Golpe acentuado | Pentatónica mayor |
 
-Después del sonido 12 viene el 1, y antes del 1 está el 12.
+Los sonidos 13 a 15 usan un banco de resonadores basado en Rings, de Mutable Instruments (Emilie Gillet, licencia MIT). Sus escalas son provisorias. El sonido 16 son cuencos tibetanos: cada modo suena como un par de frecuencias casi iguales y por eso la nota se mueve con un batido lento.
+
+Después del sonido 16 viene el 1, y antes del 1 está el 16.
 
 ## IN1 e IN2 al mismo tiempo
 
@@ -93,7 +99,7 @@ Los retrasos del rasgueo se suman a este momento de entrada.
 
 ## LED
 
-Cada sonido tiene su color: handpan cian, gamelán magenta, balafón verde, likembé amarillo, sanza café, mbira gris, ronroco ámbar, kora rojo, koto violeta, guitarrón azul, pizzicato menta, santur blanco. El LED se ilumina con cada golpe.
+Cada sonido tiene su color: handpan cian, gamelán magenta, balafón verde, likembé amarillo, sanza café, mbira gris, ronroco ámbar, kora rojo, koto violeta, guitarrón azul, pizzicato menta, santur blanco, metal latón, madera café, marimba de Oaxaca terracota, cuencos bronce. El LED se ilumina con cada golpe.
 
 ## Memoria
 
