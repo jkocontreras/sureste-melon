@@ -50,9 +50,9 @@
     <tr><th>Dato</th><th>Valor</th></tr>
     <tr><td class="k">Sonidos</td><td class="num">16</td></tr>
     <tr><td class="k">Notas a la vez</td><td class="num">4</td></tr>
-    <tr><td class="k">Modos de afinación</td><td><span class="num">3</span> (escala, cromática, libre)</td></tr>
+    <tr><td class="k">Afinación</td><td>Escala por sonido (<span class="num">8</span> a elegir), cromática o libre, y tónica global</td></tr>
     <tr><td class="k">Entrada de nota</td><td>CV <span class="num">1V/oct</span></td></tr>
-    <tr><td class="k">Memoria</td><td>Sonido y modo de afinación, al apagar</td></tr>
+    <tr><td class="k">Memoria</td><td>Sonido, escala de cada sonido y tónica, al apagar</td></tr>
   </table>
 
   <h2>Controles</h2>
@@ -60,7 +60,7 @@
     <tr><th>Control</th><th>Qué hace</th></tr>
     <tr><td class="k">IN1</td><td>Toca una nota.</td></tr>
     <tr><td class="k">IN2</td><td>En los sonidos con dos instrumentos toca el segundo, con la misma fuerza y volumen que IN1. En los demás toca una nota acentuada, más fuerte y más brillante.</td></tr>
-    <tr><td class="k">Botón</td><td>Cambia de sonido y de modo de afinación (ver la tabla Botón, página 5).</td></tr>
+    <tr><td class="k">Botón</td><td>Cambia de sonido, y con P3 elige la escala y la tónica (ver la tabla Botón, página 5).</td></tr>
     <tr><td class="k">P3 + CV</td><td>La nota. El CV toca melodías y P3 transpone.</td></tr>
     <tr><td class="k">P1</td><td>Fuerza del golpe, sobre todo como timbre: a la izquierda suave y oscuro, a la derecha brillante y con más ataque. El volumen cambia unos <span class="num">3</span> dB en todo el recorrido.</td></tr>
     <tr><td class="k">P2</td><td>Largo de las notas: a la izquierda cortas, a la derecha largas. Cambia también las notas que ya suenan. En el pizzicato el mínimo es de unos <span class="num">100</span> ms.</td></tr>
@@ -121,14 +121,18 @@
   </table>
   <p class="note">Slendro, equiheptatónica y shur tienen notas que no existen en el piano.</p>
 
-  <h2 style="margin-top:5mm">Modos de afinación</h2>
-  <table>
-    <tr><th>Modo</th><th>Qué hace</th><th>Parpadeos</th><th>Notas cortas</th></tr>
-    <tr><td class="k">Escala</td><td>Las notas se ajustan a la escala del sonido.</td><td class="num c">2</td><td class="num c">2</td></tr>
-    <tr><td class="k">Cromática</td><td>Las notas se ajustan a los semitonos.</td><td class="num c">1</td><td class="num c">1</td></tr>
-    <tr><td class="k">Libre</td><td>Las notas siguen el CV sin ajuste, con cualquier altura intermedia. Sirve para deslizar la altura o para afinaciones propias.</td><td class="num c">3</td><td class="num c">3</td></tr>
+  <h2 style="margin-top:5mm">Elegir la escala</h2>
+  <p class="note" style="margin-top:0">Con el botón apretado, la posición de P3 elige una opción; al soltar queda guardada para ese sonido. Cada cambio de opción hace sonar una subida corta de esa escala.</p>
+  <table class="tight">
+    <tr><th>P3, de izquierda a derecha</th><th>Opción</th></tr>
+    <tr><td class="k"><span class="num">1</span></td><td>Escala propia del sonido (de fábrica)</td></tr>
+    <tr><td class="k"><span class="num">2–9</span></td><td>Mayor, menor natural, pentatónica mayor, pentatónica menor, Hirajoshi, Shur, Slendro, equiheptatónica</td></tr>
+    <tr><td class="k"><span class="num">10</span></td><td>Cromática: las notas se ajustan a los semitonos.</td></tr>
+    <tr><td class="k"><span class="num">11</span></td><td>Libre: las notas siguen el CV sin ajuste, con cualquier altura intermedia. Sirve para deslizar la altura o para afinaciones propias.</td></tr>
   </table>
-  <p class="note">Con el botón apretado 5 s se pasa al modo siguiente: escala, cromática, libre y de nuevo escala.</p>
+  <p class="note">Con un CV conectado, su voltaje se suma a P3 y mueve la selección: conviene dejarlo quieto o desconectarlo.</p>
+  <h2 style="margin-top:5mm">Elegir la tónica</h2>
+  <p class="note" style="margin-top:0">Doble click (menos de 300 ms entre pulsaciones), segunda pulsación apretada y girar P3: 12 tónicas, de Do a Si, para todo el módulo. Solo afecta a los modos de escala.</p>
 </section>
 
 <!-- Cómo suena cada golpe -->
@@ -170,9 +174,10 @@
   <h2>Botón</h2>
   <table class="tight">
     <tr><th>Pulsación</th><th>Tiempo</th><th>Qué hace</th></tr>
-    <tr><td class="k">Corta</td><td class="w"><span class="num">&lt;2</span> s</td><td>Sonido siguiente.</td></tr>
-    <tr><td class="k">Larga</td><td class="w"><span class="num">2–5</span> s</td><td>Sonido anterior. Desde los 2 s el LED se pone blanco suave.</td></tr>
-    <tr><td class="k">Muy larga</td><td class="w"><span class="num">5</span> s</td><td>Modo de afinación siguiente.</td></tr>
+    <tr><td class="k">Corta</td><td class="w"><span class="num">&lt;2</span> s</td><td>Sonido siguiente (se aplica 300 ms después de soltar).</td></tr>
+    <tr><td class="k">Larga</td><td class="w"><span class="num">&ge;2</span> s</td><td>Sonido anterior. Desde los 2 s el LED se pone blanco suave.</td></tr>
+    <tr><td class="k">Apretado y P3</td><td class="w">&nbsp;</td><td>Elige la escala del sonido.</td></tr>
+    <tr><td class="k">Doble click y P3</td><td class="w">&nbsp;</td><td>Elige la tónica (segunda pulsación apretada).</td></tr>
   </table>
 
   <h2 style="margin-top:5mm">LED</h2>
@@ -181,14 +186,15 @@
     <tr><td class="k">Color del sonido</td><td>Siempre, tenue en reposo (ver la tabla de sonidos).</td></tr>
     <tr><td class="k">Destello del color</td><td>Con cada golpe; sigue el nivel de la salida.</td></tr>
     <tr><td class="k">Blanco suave</td><td>Botón apretado más de 2 s: al soltar, sonido anterior.</td></tr>
-    <tr><td class="k">Parpadeos blancos</td><td>Cambio de modo de afinación (ver la tabla de modos).</td></tr>
+    <tr><td class="k">Blanco</td><td>Eligiendo la escala. Magenta: eligiendo la tónica.</td></tr>
   </table>
 
   <h2 style="margin-top:5mm">Memoria</h2>
   <table class="tight">
     <tr><th>Se guarda al apagar</th></tr>
     <tr><td>Sonido</td></tr>
-    <tr><td>Modo de afinación</td></tr>
+    <tr><td>Escala de cada sonido</td></tr>
+    <tr><td>Tónica</td></tr>
   </table>
 
   <h2 style="margin-top:5mm">Cargar el firmware</h2>

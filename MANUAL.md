@@ -11,9 +11,10 @@ Este firmware convierte el Melon en un instrumento con dieciséis sonidos de Esp
 | **P3 + CV** | La nota. El CV toca melodías (1V/oct) y P3 transpone. |
 | **P1** | La fuerza del golpe, sobre todo como timbre: a la izquierda suave y oscuro, a la derecha brillante y con más ataque. El volumen cambia poco, unos 3 dB en todo el recorrido. |
 | **P2** | El largo de las notas. A la izquierda muy cortas, a la derecha largas. Cambia también las notas que ya están sonando. En el pizzicato, el mínimo es de unos 100 ms. |
-| **Botón corto** (menos de 2 segundos) | Pasa al sonido siguiente. |
-| **Botón largo** (entre 2 y 5 segundos) | Vuelve al sonido anterior. Desde los 2 segundos el LED se pone blanco suave. |
-| **Botón muy largo** (5 segundos) | Cambia el modo de afinación: escala del instrumento, cromática o libre. |
+| **Botón corto** (menos de 2 segundos) | Pasa al sonido siguiente. El cambio ocurre 300 ms después de soltar, para dejar espacio al doble click. |
+| **Botón largo** (2 segundos o más) | Vuelve al sonido anterior. Desde los 2 segundos el LED se pone blanco suave. |
+| **Botón apretado y P3** | Elige la escala del sonido actual (ver Escalas). |
+| **Doble click, con la segunda pulsación apretada, y P3** | Elige la tónica de todo el módulo (ver Escalas). |
 | **OUT** | Salida de audio. |
 
 La nota y la fuerza se toman en el momento de cada golpe.
@@ -53,15 +54,29 @@ Un ejemplo con un divisor de clock: la salida rápida a IN1 y la lenta a IN2. As
 
 Cada instrumento tiene su escala, la misma que usa en Esporas. Las notas que llegan por CV se ajustan a esa escala. Algunas escalas, como slendro, equiheptatónica y shur, tienen notas que no existen en el piano.
 
-Hay tres modos de afinación. Con el botón apretado 5 segundos se pasa al siguiente, en este orden:
+### Elegir la escala
 
-| Modo | Qué hace | Aviso |
-|---|---|---|
-| Escala | Las notas se ajustan a la escala del instrumento. | 2 parpadeos y 2 notas cortas |
-| Cromática | Las notas se ajustan a los semitonos (todas las notas del piano). | 1 parpadeo y 1 nota corta |
-| Libre | Las notas siguen el CV sin ajuste, con cualquier altura intermedia. Sirve para deslizar la altura o para afinaciones propias. | 3 parpadeos y 3 notas cortas |
+Con el botón apretado, se gira P3 y la posición del pote elige entre 11 opciones. Las notas que suenan en ese momento ya usan la opción elegida, y cada vez que P3 pasa a otra opción se oye una subida corta de esa escala. Al soltar el botón queda guardada para ese sonido. Cada sonido conserva su propia elección.
 
-Después de libre se vuelve a escala.
+| Posición de P3 (de izquierda a derecha) | Opción |
+|---|---|
+| 1 | La escala propia del sonido (la de fábrica) |
+| 2 | Mayor |
+| 3 | Menor natural |
+| 4 | Pentatónica mayor |
+| 5 | Pentatónica menor |
+| 6 | Hirajoshi |
+| 7 | Shur |
+| 8 | Slendro |
+| 9 | Equiheptatónica |
+| 10 | Cromática: las notas se ajustan a los semitonos (todas las notas del piano) |
+| 11 | Libre: las notas siguen el CV sin ajuste, con cualquier altura intermedia. Sirve para deslizar la altura o para afinaciones propias |
+
+La selección empieza cuando P3 se mueve un poco con el botón apretado. Una pulsación que no mueve P3 sigue siendo un cambio de sonido. Si hay un cable de CV conectado, el voltaje se suma a P3 y también mueve la selección: para elegir conviene dejar el CV quieto o desconectarlo.
+
+### Elegir la tónica
+
+La tónica es la nota de partida de las escalas (Do, Do#, Re… hasta Si). Vale para todo el módulo. Se hace un doble click (dos pulsaciones con menos de 300 ms entre ellas), se deja apretada la segunda y se gira P3, que elige entre las 12 tónicas. Se oye una subida corta de la escala actual desde la tónica nueva. Si P3 no se mueve, la tónica queda como estaba. Solo afecta a los modos de escala: en cromática y libre no tiene efecto.
 
 ## Cómo suena cada golpe
 

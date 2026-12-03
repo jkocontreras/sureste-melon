@@ -27,10 +27,14 @@ IN2      GPIO0    Second trigger. Pairs: second instrument, same strike and leve
                   IN1 and IN2 together (IN2 up to 5 ms early) play two notes; in
                   gamelan and guitarron the IN2 note follows 18 ms later, like a
                   strum, in the other sounds both start together.
-BUTTON   GPIO6    Release before 2 s: next sound. Release between 2 and 5 s:
-                  previous sound (LED dim white from 2 s). Hold 5 s: next pitch
-                  mode, scale > chromatic > free > scale (LED blinks and short
-                  notes are heard: 2 = scale, 1 = chromatic, 3 = free)
+BUTTON   GPIO6    Release before 2 s: next sound (applied 300 ms later, waiting for a
+                  double click). Release after 2 s or more: previous sound (LED dim
+                  white from 2 s). Held and POT3 turned: scale of the sound, 11 zones
+                  along POT3: own scale, major, minor, major pentatonic, minor
+                  pentatonic, Hirajoshi, Shur, Slendro, equiheptatonic, chromatic,
+                  free; each sound keeps its choice and a short rising run is heard.
+                  Double click, second press held, POT3 turned: tonic (C to B) for
+                  the whole module; it acts only in the scale modes.
 OUT      GPIO1    Audio PWM
 LED      GPIO5    WS2812B: colour of the sound, flashes with each note
 
@@ -84,15 +88,17 @@ static Adafruit_NeoPixel g_rgb(1, MEL_LED, NEO_GRB + NEO_KHZ800);
 
 static volatile uint8_t g_instr = 0;
 static volatile float g_level = 0.0f;
-enum : uint8_t { PM_CHROMATIC = 0, PM_SCALE = 1, PM_FREE = 2 };  // stored values
-static uint8_t g_pitchMode = PM_SCALE;
+// Pitch selection of each sound (button held + POT3): 0 = the sound's own scale,
+// 1..8 = a scale of the list, 9 = chromatic, 10 = free (not quantised).
+static const uint8_t SEL_FACTORY = 0, SEL_CHROMATIC = 9, SEL_FREE = 10, SEL_COUNT = 11;
+static uint8_t g_scaleSel[esp::NUM_SOUNDS];  // one per sound, kept in the EEPROM
+static uint8_t g_tonic = 0;                  // 0..11 semitones above C, for the whole module
 static float g_decayMul = 1.0f, g_decayApplied = 1.0f;
-static uint8_t g_blips = 0;  // confirmation notes still to play
-static uint32_t g_blipAt = 0;
 static uint32_t g_seed = 0x5EED1234u;
 
-// EEPROM: sound + mode, written a while after the last change
-static const int EE_SIZE = 16;
+// EEPROM: byte 0 magic, 1 sound, 2 unused (old pitch mode), 3 tonic, 4.. scale selection per sound
+static const int EE_SIZE = 32;
+static const int EE_TONIC = 3, EE_SEL = 4;
 static const uint8_t EE_MAGIC = 0xE9;
 static bool g_dirty = false;
 static uint32_t g_changedMs = 0;
@@ -286,12 +292,25 @@ static const Scale* const SOUND_SCALE[esp::NUM_SOUNDS] = {
   &SC_PENT,  // cuencos
 };
 
-// Nearest note of the sound's scale (root C) to a pitch in MIDI semitones; returns Hz.
+// Scales offered with the button held + POT3 (selection 1..8; 0 is the sound's own).
+static const Scale* const SCALE_LIST[8] = {
+  &SC_MAY,   // 1 major
+  &SC_KURD,  // 2 minor (natural; the same notes as Kurd)
+  &SC_PENT,  // 3 major pentatonic
+  &SC_PEM,   // 4 minor pentatonic
+  &SC_HIRA,  // 5 Hirajoshi
+  &SC_SHUR,  // 6 Shur
+  &SC_SLEN,  // 7 Slendro
+  &SC_BALA,  // 8 equiheptatonic
+};
+
+// Nearest note of a scale to a pitch in MIDI semitones; returns Hz. sel is 0 (the sound's
+// own scale) or 1..8 (SCALE_LIST); the root is C raised by the tonic (semitones).
 // Octaves are counted from C2 (MIDI 36, 65.406 Hz); lower notes give negative octaves.
-// (Takes the sound index: the Arduino prototype generator does not know Scale.)
-static float quantise(float midi, uint8_t sound) {
-  const Scale& sc = *SOUND_SCALE[sound];
-  float rel = midi - 36.0f;  // from C2
+// (Takes indices: the Arduino prototype generator does not know Scale.)
+static float quantise(float midi, uint8_t sound, uint8_t sel, uint8_t tonic) {
+  const Scale& sc = sel == 0 ? *SOUND_SCALE[sound] : *SCALE_LIST[sel - 1];
+  float rel = midi - 36.0f - (float)tonic;  // from the tonic's C2
   float oct = floorf(rel / 12.0f);
   float cents = (rel - oct * 12.0f) * 100.0f;
   float best = 0.0f, bestD = 1e9f;
@@ -300,7 +319,34 @@ static float quantise(float midi, uint8_t sound) {
     float d = fabsf(c - cents);
     if (d < bestD) { bestD = d; best = c; }
   }
-  return 65.406f * powf(2.0f, oct + best / 1200.0f);
+  return 65.406f * powf(2.0f, (oct * 1200.0f + best + (float)tonic * 100.0f) / 1200.0f);
+}
+
+// Short rising run that confirms a choice by ear (the LED of JKO's module is broken).
+// Up to 5 notes from C4 raised by the tonic, in the scale of the selection; chromatic
+// goes up in semitones and free in quarter tones.
+static const int AUD_MAX = 5;
+static float g_audCents[AUD_MAX];
+static uint8_t g_audN = 0, g_audI = 0;
+static uint32_t g_audAt = 0;
+
+static void start_audition(uint8_t sel) {
+  uint8_t n = 0;
+  if (sel == SEL_CHROMATIC) { for (; n < AUD_MAX; n++) g_audCents[n] = n * 100.0f; }
+  else if (sel == SEL_FREE) { for (; n < AUD_MAX; n++) g_audCents[n] = n * 50.0f; }
+  else {
+    const Scale& sc = sel == 0 ? *SOUND_SCALE[g_instr] : *SCALE_LIST[sel - 1];
+    for (; n < AUD_MAX && n < sc.n; n++) g_audCents[n] = sc.c[n];
+  }
+  g_audN = n; g_audI = 0; g_audAt = millis() + 60;
+}
+
+static void update_audition() {
+  if (g_audI >= g_audN || (int32_t)(millis() - g_audAt) < 0) return;
+  float f = 261.63f * powf(2.0f, (g_audCents[g_audI] + g_tonic * 100.0f) / 1200.0f);
+  start_note(f, 0.6f, false);
+  g_audI++;
+  g_audAt = millis() + 110;
 }
 
 static void play_note(bool in1, bool in2) {
@@ -311,9 +357,10 @@ static void play_note(bool in1, bool in2) {
   float vel = strength(readNorm(A0));
   float midi = NOTE_BOTTOM + readA2Counts() * CV_OCTAVES * 12.0f / 4095.0f;
   float freq;
-  if (g_pitchMode == PM_SCALE) freq = quantise(midi, g_instr);
-  else if (g_pitchMode == PM_CHROMATIC) freq = 440.0f * powf(2.0f, (roundf(midi) - 69.0f) / 12.0f);
-  else freq = 440.0f * powf(2.0f, (midi - 69.0f) / 12.0f);  // free
+  uint8_t sel = g_scaleSel[g_instr];
+  if (sel == SEL_CHROMATIC) freq = 440.0f * powf(2.0f, (roundf(midi) - 69.0f) / 12.0f);
+  else if (sel == SEL_FREE) freq = 440.0f * powf(2.0f, (midi - 69.0f) / 12.0f);
+  else freq = quantise(midi, g_instr, sel, g_tonic);
   int a = in1 ? prepare_note(freq, vel, false) : -1;
   // pairs: IN2 changes instrument, no extra strength; single sounds: +0.6
   bool pair = esp::SOUNDS[g_instr].b != esp::NO_ENGINE;
@@ -343,8 +390,12 @@ static void load_settings() {
   if (EEPROM.read(0) != EE_MAGIC) return;
   uint8_t s = EEPROM.read(1);
   if (s < esp::NUM_SOUNDS) g_instr = s;
-  uint8_t pm = EEPROM.read(2);
-  if (pm <= PM_FREE) g_pitchMode = pm;
+  uint8_t t = EEPROM.read(EE_TONIC);
+  if (t < 12) g_tonic = t;
+  for (int i = 0; i < esp::NUM_SOUNDS; i++) {
+    uint8_t v = EEPROM.read(EE_SEL + i);  // an unwritten byte (0xFF) falls back to the sound's own scale
+    if (v < SEL_COUNT) g_scaleSel[i] = v;
+  }
 }
 
 static void save_settings_if_idle() {
@@ -352,17 +403,41 @@ static void save_settings_if_idle() {
   for (int i = 0; i < POOL; i++) if (vstate[i] != V_FREE) return;  // flash writes pause the audio core
   EEPROM.write(0, EE_MAGIC);
   EEPROM.write(1, g_instr);
-  EEPROM.write(2, g_pitchMode);
+  EEPROM.write(EE_TONIC, g_tonic);
+  for (int i = 0; i < esp::NUM_SOUNDS; i++) EEPROM.write(EE_SEL + i, g_scaleSel[i]);
   EEPROM.commit();
   g_dirty = false;
 }
 
-// Button: release before 2 s = next sound, release between 2 and 5 s = previous
-// sound, hold 5 s = next pitch mode: scale > chromatic > free (happens at 5 s).
-static const uint32_t HOLD_PREV_MS = 2000, HOLD_SCALE_MS = 5000;
+// Button:
+//  - release before 2 s: next sound (applied 300 ms after the release, to leave room for a double click)
+//  - release after 2 s or more: previous sound (immediately)
+//  - held, then POT3 turned: scale selection, 11 zones along POT3 (the release does nothing else)
+//  - double click, the second press held, then POT3 turned: tonic, 12 zones (for the whole module)
+// POT3 is read as a position: the zone under the knob is the choice. A press that
+// lasts less than ARM_MS never starts a selection (a moving CV cannot eat a click).
+static const uint32_t HOLD_PREV_MS = 2000, DOUBLE_MS = 300, ARM_MS = 200;
+static const float MOVE_COUNTS = 120.0f;  // POT3 travel (of 4095) that starts a selection, ~1.7 semitones
+enum : uint8_t { BM_NONE = 0, BM_SCALE, BM_TONIC };
 static bool g_btnDown = false;
 static uint32_t g_btnDownMs = 0;
-static bool g_scaleDone = false;
+static uint8_t g_btnMode = BM_NONE;      // gesture of the current press
+static bool g_moved = false;             // the selection of this press has started
+static bool g_baseSet = false;
+static float g_baseCounts = 0.0f;
+static int g_zone = -1;                  // zone applied during this press
+static bool g_pendingNext = false;       // a short click waiting for a possible second press
+static uint32_t g_pendingAt = 0;
+
+// Zone of POT3 counts among n, with 20 % of a zone of hysteresis around the current one.
+static int zone_of(float counts, int n, int cur) {
+  float w = 4096.0f / n;
+  int z = (int)(counts / w);
+  if (z < 0) z = 0;
+  if (z > n - 1) z = n - 1;
+  if (cur >= 0 && z != cur && counts >= cur * w - 0.2f * w && counts < (cur + 1) * w + 0.2f * w) return cur;
+  return z;
+}
 
 static void handle_button() {
   static bool last = true, stable = true;
@@ -372,26 +447,63 @@ static void handle_button() {
   if (raw != last) { last = raw; changed = now; }
   if (now - changed >= 15 && raw != stable) {
     stable = raw;
-    if (!stable) { g_btnDown = true; g_btnDownMs = now; g_scaleDone = false; }
-    else {
+    if (!stable) {                               // press
+      g_btnDown = true; g_btnDownMs = now;
+      g_btnMode = BM_NONE; g_moved = false; g_baseSet = false; g_zone = -1;
+      if (g_pendingNext) {                       // second press inside the window: tonic
+        g_pendingNext = false;
+        g_btnMode = BM_TONIC;
+        g_baseCounts = readA2Counts(); g_baseSet = true;
+      }
+    } else {                                     // release
       g_btnDown = false;
-      uint32_t held = now - g_btnDownMs;
-      if (!g_scaleDone) {
-        if (held < HOLD_PREV_MS) g_instr = (g_instr + 1) % esp::NUM_SOUNDS;
-        else g_instr = (g_instr + esp::NUM_SOUNDS - 1) % esp::NUM_SOUNDS;
-        g_dirty = true; g_changedMs = now;
-        blink(1);
+      bool used = g_btnMode != BM_NONE;
+      g_btnMode = BM_NONE;
+      if (!used) {
+        if (now - g_btnDownMs < HOLD_PREV_MS) { g_pendingNext = true; g_pendingAt = now + DOUBLE_MS; }
+        else {
+          g_instr = (g_instr + esp::NUM_SOUNDS - 1) % esp::NUM_SOUNDS;
+          g_dirty = true; g_changedMs = now;
+          blink(1);
+        }
       }
     }
   }
-  if (g_btnDown && !g_scaleDone && now - g_btnDownMs >= HOLD_SCALE_MS) {
-    g_scaleDone = true;
-    g_pitchMode = (g_pitchMode == PM_SCALE) ? PM_CHROMATIC : (g_pitchMode == PM_CHROMATIC) ? PM_FREE : PM_SCALE;
+  if (g_pendingNext && !g_btnDown && (int32_t)(now - g_pendingAt) >= 0) {
+    g_pendingNext = false;
+    g_instr = (g_instr + 1) % esp::NUM_SOUNDS;
     g_dirty = true; g_changedMs = now;
-    uint8_t n = (g_pitchMode == PM_SCALE) ? 2 : (g_pitchMode == PM_CHROMATIC) ? 1 : 3;
-    blink(n);
-    g_blips = n;  // heard on the output: 2 = scale, 1 = chromatic, 3 = free
-    g_blipAt = now + 150;
+    blink(1);
+  }
+  if (!g_btnDown) return;
+  // pressed: look for the start of a selection and follow POT3
+  if (!g_baseSet) {
+    if (now - g_btnDownMs < ARM_MS) return;
+    g_baseCounts = readA2Counts(); g_baseSet = true;
+    return;
+  }
+  float counts = readA2Counts();
+  if (!g_moved) {
+    if (fabsf(counts - g_baseCounts) < MOVE_COUNTS) return;
+    g_moved = true;
+    if (g_btnMode == BM_NONE) g_btnMode = BM_SCALE;
+  }
+  if (g_btnMode == BM_SCALE) {
+    int z = zone_of(counts, SEL_COUNT, g_zone);
+    if (z != g_zone) {
+      g_zone = z;
+      g_scaleSel[g_instr] = (uint8_t)z;
+      g_dirty = true; g_changedMs = now;
+      start_audition((uint8_t)z);
+    }
+  } else if (g_btnMode == BM_TONIC) {
+    int z = zone_of(counts, 12, g_zone);
+    if (z != g_zone) {
+      g_zone = z;
+      g_tonic = (uint8_t)z;
+      g_dirty = true; g_changedMs = now;
+      start_audition(g_scaleSel[g_instr]);
+    }
   }
 }
 
@@ -402,8 +514,12 @@ static void update_led() {
   float lvl = 0.08f + clamp01(g_level * 1.6f) * 0.92f;
   if (now - g_flashMs < 40) lvl = 1.0f;
   uint32_t c = COLORS[g_instr];
-  if (g_btnDown && !g_scaleDone && now - g_btnDownMs >= HOLD_PREV_MS) {
+  if (g_btnDown && g_btnMode == BM_NONE && now - g_btnDownMs >= HOLD_PREV_MS) {
     c = 0xFFFFFF; lvl = 0.25f;  // releasing now goes to the previous sound
+  } else if (g_btnDown && g_btnMode == BM_SCALE) {
+    c = 0xFFFFFF; lvl = 0.5f;   // choosing a scale
+  } else if (g_btnDown && g_btnMode == BM_TONIC) {
+    c = 0xFF00FF; lvl = 0.5f;   // choosing the tonic
   }
   if (g_blinks) {
     uint32_t e = now - g_blinkStart;
@@ -470,11 +586,7 @@ void loop() {
   }
   update_decay();
   handle_button();
-  if (g_blips && (int32_t)(millis() - g_blipAt) >= 0) {
-    start_note(261.63f, 0.6f, false);
-    g_blips--;
-    g_blipAt = millis() + 180;
-  }
+  update_audition();
   update_led();
   save_settings_if_idle();
   if (Serial.available() && Serial.read() == 'b') bench();
