@@ -366,6 +366,7 @@ static void play_note(bool in1, bool in2) {
   g_rand ^= micros();
   int b = in2 ? prepare_note(freq, pair ? vel : fminf(2.0f, vel + 0.6f), true, axis ? displaced(p1) : p1) : -1;
   if (a >= 0 && b >= 0) voices[b].wait += (int)(FS * strumMs(g_instr) / 1000.0f);
+  if (a >= 0 && b >= 0) { voices[a].amp *= 0.7f; voices[b].amp *= 0.7f; }  // two notes at once: -3 dB each so the sum does not saturate
   release_notes(a, b);
 }
 
