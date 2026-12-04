@@ -139,7 +139,16 @@ El retraso del rasgueo se suma a este momento de entrada.
 
 ## LED
 
-Cada familia tiene su color: lamelófonos amarillo, gamelán magenta, handpan celeste, barras café, cuerdas de caja ámbar y arpas y cítaras rojo. El LED se ilumina con cada golpe.
+Para quien tiene el LED RGB del Melon conectado. Sin él, el módulo funciona igual.
+
+| El LED muestra | Cuándo |
+|---|---|
+| Color de la familia | Siempre, tenue en reposo: lamelófonos amarillo, gamelán magenta, handpan celeste, barras café, cuerdas de caja ámbar, arpas y cítaras rojo. |
+| Destello del color | En cada golpe. Después el brillo sigue el nivel de la salida y se apaga con la cola de las notas. |
+| Blanco, 1 parpadeo | Se cambió de familia (siguiente o anterior). |
+| Blanco suave | Botón apretado 2 s o más: al soltar, familia anterior. |
+| Blanco medio | Botón apretado con P3 en movimiento: eligiendo la escala. |
+| Magenta | Doble click con la segunda pulsación apretada: eligiendo la tónica. |
 
 ## Memoria
 

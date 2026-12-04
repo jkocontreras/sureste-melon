@@ -39,93 +39,86 @@
 </style>
 </head>
 <body>
-
 <!-- 1 · Presentación y controles -->
 <section>
   <h1>Esporas para Melon</h1>
   <p class="sub">Firmware para el módulo Melon de wgd modular</p>
-  <p>Este firmware convierte el Melon en un instrumento con doce sonidos de Esporas: cuerdas pulsadas y percusiones afinadas. Cada golpe toca una nota, y las notas anteriores siguen sonando mientras se apagan.</p>
+  <p>Este firmware convierte el Melon en un instrumento con seis familias de sonidos de Esporas. Cada familia reúne varios instrumentos parecidos, y P1 recorre su timbre de un extremo al otro. Cada golpe toca una nota, y las notas anteriores siguen sonando mientras se apagan.</p>
 
   <table class="tight" style="margin:2mm 0 4mm">
     <tr><th>Dato</th><th>Valor</th></tr>
-    <tr><td class="k">Sonidos</td><td class="num">16</td></tr>
+    <tr><td class="k">Familias</td><td class="num">6</td></tr>
     <tr><td class="k">Notas a la vez</td><td class="num">4</td></tr>
-    <tr><td class="k">Afinación</td><td>Escala por sonido (<span class="num">8</span> a elegir), cromática o libre, y tónica global</td></tr>
+    <tr><td class="k">Afinación</td><td>Escala por familia (<span class="num">11</span> opciones), cromática o libre, y tónica global</td></tr>
     <tr><td class="k">Entrada de nota</td><td>CV <span class="num">1V/oct</span></td></tr>
-    <tr><td class="k">Memoria</td><td>Sonido, escala de cada sonido y tónica, al apagar</td></tr>
+    <tr><td class="k">Memoria</td><td>Familia, escala de cada familia y tónica, al apagar</td></tr>
   </table>
 
   <h2>Controles</h2>
   <table class="tight">
     <tr><th>Control</th><th>Qué hace</th></tr>
-    <tr><td class="k">IN1</td><td>Toca una nota.</td></tr>
-    <tr><td class="k">IN2</td><td>En los sonidos con dos instrumentos toca el segundo, con la misma fuerza y volumen que IN1. En los demás toca una nota acentuada, más fuerte y más brillante.</td></tr>
-    <tr><td class="k">Botón</td><td>Cambia de sonido, y con P3 elige la escala y la tónica (ver la tabla Botón, página 5).</td></tr>
+    <tr><td class="k">IN1</td><td>Toca una nota en el punto de P1.</td></tr>
+    <tr><td class="k">IN2</td><td>Toca la misma nota en otro punto de la familia: P1 desplazado entre <span class="num">15</span> y <span class="num">40</span> % del recorrido, hacia un lado u otro. El desplazamiento rebota en los extremos y cambia en cada golpe. Suena algo más fuerte que IN1.</td></tr>
+    <tr><td class="k">P1</td><td>La posición dentro de la familia. Cada extremo es un instrumento y entre ellos el timbre cambia de forma continua. Se lee en el momento de cada golpe.</td></tr>
+    <tr><td class="k">P2</td><td>Largo de las notas: a la izquierda cortas, a la derecha largas. Cambia también las notas que ya suenan.</td></tr>
     <tr><td class="k">P3 + CV</td><td>La nota. El CV toca melodías y P3 transpone.</td></tr>
-    <tr><td class="k">P1</td><td>Fuerza del golpe, sobre todo como timbre: a la izquierda suave y oscuro, a la derecha brillante y con más ataque. El volumen cambia unos <span class="num">3</span> dB en todo el recorrido.</td></tr>
-    <tr><td class="k">P2</td><td>Largo de las notas: a la izquierda cortas, a la derecha largas. Cambia también las notas que ya suenan. En el pizzicato el mínimo es de unos <span class="num">100</span> ms.</td></tr>
+    <tr><td class="k">Botón</td><td>Cambia de familia, y con P3 elige la escala y la tónica (ver la tabla Botón).</td></tr>
     <tr><td class="k">OUT</td><td>Salida de audio.</td></tr>
   </table>
-  <p class="note">La nota y la fuerza se toman en el momento de cada golpe.</p>
+  <p class="note">La nota y la posición de P1 se toman en el momento de cada golpe.</p>
 
+  <h3 style="margin-top:4mm">IN1 e IN2 al mismo tiempo</h3>
+  <p>Suenan dos notas de la misma altura, como un rasgueo: la de IN2 entra entre <span class="num">12</span> y <span class="num">25</span> ms después de la de IN1 (distinto en cada golpe) y con el timbre desplazado. Cada nota baja 3 dB en ese caso, para que la suma no sature.</p>
+  <p class="note">Ejemplo con un divisor de clock: la salida rápida a IN1 y la lenta a IN2. Algunas notas se doblan con otra mirada del mismo instrumento.</p>
 </section>
 
-<!-- 2 · Sonidos -->
+<!-- 2 · Familias -->
 <section>
-  <h2>Sonidos</h2>
+  <h2>Familias</h2>
   <table>
-    <tr><th></th><th>Sonido</th><th>LED</th><th>Con IN2</th><th>Escala</th></tr>
-    <tr><td class="n">1</td><td class="k">Handpan</td><td class="led"><span class="sw" style="background:#20C8FF"></span>cian</td><td>Handpan con gu, más grave y resonante</td><td>Kurd</td></tr>
-    <tr><td class="n">2</td><td class="k">Gamelán</td><td class="led"><span class="sw" style="background:#FF2AA0"></span>magenta</td><td>Campanas de Bali</td><td>Slendro</td></tr>
-    <tr><td class="n">3</td><td class="k">Balafón</td><td class="led"><span class="sw" style="background:#30FF40"></span>verde</td><td>Golpe acentuado</td><td>Equiheptatónica</td></tr>
-    <tr><td class="n">4</td><td class="k">Likembé</td><td class="led"><span class="sw" style="background:#FFD000"></span>amarillo</td><td>Golpe acentuado</td><td>Mayor</td></tr>
-    <tr><td class="n">5</td><td class="k">Sanza</td><td class="led"><span class="sw" style="background:#A05020"></span>café</td><td>Golpe acentuado con el zumbido de la membrana</td><td>Equiheptatónica</td></tr>
-    <tr><td class="n">6</td><td class="k">Mbira</td><td class="led"><span class="sw" style="background:#C0C0C0"></span>gris</td><td>Golpe acentuado; las latitas suenan siempre, más fuertes y largas</td><td>Mayor</td></tr>
-    <tr><td class="n">7</td><td class="k">Ronroco</td><td class="led"><span class="sw" style="background:#FF7A00"></span>ámbar</td><td>Charango, una octava arriba</td><td>Pentatónica menor</td></tr>
-    <tr><td class="n">8</td><td class="k">Kora</td><td class="led"><span class="sw" style="background:#FF3010"></span>rojo</td><td>Golpe acentuado</td><td>Mayor</td></tr>
-    <tr><td class="n">9</td><td class="k">Koto</td><td class="led"><span class="sw" style="background:#8040FF"></span>violeta</td><td>La nota sube un semitono y vuelve</td><td>Hirajoshi</td></tr>
-    <tr><td class="n">10</td><td class="k">Guitarrón</td><td class="led"><span class="sw" style="background:#0040FF"></span>azul</td><td>Diablitos</td><td>Mayor</td></tr>
-    <tr><td class="n">11</td><td class="k">Pizzicato</td><td class="led"><span class="sw" style="background:#60FFC0"></span>menta</td><td>Golpe acentuado</td><td>Menor</td></tr>
-    <tr><td class="n">12</td><td class="k">Santur</td><td class="led"><span class="sw" style="background:#FFFFFF"></span>blanco</td><td>Golpe acentuado</td><td>Shur</td></tr>
-    <tr><td class="n">13</td><td class="k">Metal</td><td class="led"><span class="sw" style="background:#FFB000"></span>latón</td><td>Golpe acentuado</td><td>Pentatónica menor</td></tr>
-    <tr><td class="n">14</td><td class="k">Madera</td><td class="led"><span class="sw" style="background:#9A5A28"></span>café</td><td>Golpe acentuado</td><td>Pentatónica mayor</td></tr>
-    <tr><td class="n">15</td><td class="k">Marimba de Oaxaca</td><td class="led"><span class="sw" style="background:#FF6A30"></span>terracota</td><td>Golpe acentuado</td><td>Mayor</td></tr>
-    <tr><td class="n">16</td><td class="k">Cuencos</td><td class="led"><span class="sw" style="background:#C8A040"></span>bronce</td><td>Golpe acentuado</td><td>Pentatónica mayor</td></tr>
+    <tr><th></th><th>Familia</th><th>P1, de izquierda a derecha</th><th>LED</th><th>Escala</th></tr>
+    <tr><td class="n">1</td><td class="k">Lamelófonos</td><td>Sanza, likembé, mbira</td><td class="led"><span class="sw" style="background:#FFD000"></span>amarillo</td><td>Equiheptatónica</td></tr>
+    <tr><td class="n">2</td><td class="k">Gamelán</td><td>Gamelán, campanas de Bali, cuencos</td><td class="led"><span class="sw" style="background:#FF2AA0"></span>magenta</td><td>Slendro</td></tr>
+    <tr><td class="n">3</td><td class="k">Handpan</td><td>Handpan, handpan con gu</td><td class="led"><span class="sw" style="background:#20C8FF"></span>celeste</td><td>Kurd</td></tr>
+    <tr><td class="n">4</td><td class="k">Barras</td><td>Madera, marimba de Oaxaca, balafón, metal</td><td class="led"><span class="sw" style="background:#9A5A28"></span>café</td><td>Pentatónica mayor</td></tr>
+    <tr><td class="n">5</td><td class="k">Cuerdas de caja</td><td>Ronroco, charango, guitarrón</td><td class="led"><span class="sw" style="background:#FF7A00"></span>ámbar</td><td>Pentatónica menor</td></tr>
+    <tr><td class="n">6</td><td class="k">Arpas y cítaras</td><td>Kora, koto, santur</td><td class="led"><span class="sw" style="background:#FF3010"></span>rojo</td><td>Mayor</td></tr>
   </table>
-  <p class="note">Después del sonido 16 viene el 1, y antes del 1 está el 16. Los sonidos 13 a 15 usan un banco de resonadores basado en Rings, de Mutable Instruments (Emilie Gillet, licencia MIT); sus escalas son provisorias.</p>
+  <p class="note">Después de la familia 6 viene la 1, y antes de la 1 está la 6. La escala no cambia al mover P1. Las barras usan un banco de resonadores basado en Rings, de Mutable Instruments (Emilie Gillet, licencia MIT).</p>
 
-  <h3>IN1 e IN2 al mismo tiempo</h3>
+  <h3>Qué se oye en cada tramo</h3>
   <table class="tight">
-    <tr><th>Sonidos</th><th>Las dos notas</th></tr>
-    <tr><td class="k">Gamelán, Guitarrón</td><td>La de IN2 entra <span class="num">18</span> ms después, como un rasgueo.</td></tr>
-    <tr><td class="k">Los demás</td><td>Llegan juntas.</td></tr>
+    <tr><th>Familia</th><th>Izquierda</th><th>Centro</th><th>Derecha</th></tr>
+    <tr><td class="k">Lamelófonos</td><td>Sanza de bambú, apagada, con el “tuc” del dedo</td><td>Likembé de metal, más brillante, con zumbido de máquina</td><td>Mbira saturada, con las latitas</td></tr>
+    <tr><td class="k">Gamelán</td><td>Pocos armónicos y batido de unos 4 Hz</td><td>Campanas de Bali, las más brillantes</td><td>Cuencos, más oscuros y de cola larga</td></tr>
+    <tr><td class="k">Handpan</td><td>Handpan de acero</td><td colspan="2">Se suma el cuerpo grave del gu (unos 60 Hz) y las pads simpáticas</td></tr>
+    <tr><td class="k">Barras</td><td>Madera, seca y corta</td><td>Marimba de Oaxaca, luego balafón</td><td>Metal, largo y brillante</td></tr>
+    <tr><td class="k">Cuerdas de caja</td><td>Ronroco, oscuro, de cola larga</td><td>Charango, brillante, de cola corta y octava presente</td><td>Guitarrón, cuatro cuerdas al unísono con octavas</td></tr>
+    <tr><td class="k">Arpas y cítaras</td><td>Kora, oscura, de cuerpo grande</td><td>Koto, con más ataque</td><td>Santur, muy brillante, con cuerdas simpáticas</td></tr>
   </table>
-  <p class="note">Ejemplo con un divisor de clock: la salida rápida a IN1 y la lenta a IN2. Algunas notas se doblan con el segundo instrumento.</p>
+
 </section>
 
-<!-- 3 · Afinaciones -->
+<!-- 3 · Escalas -->
 <section>
   <h2>Escalas</h2>
-  <p>Cada sonido usa la escala de su instrumento en Esporas, con Do como base. Los números son cents sobre Do; entre paréntesis, la nota de piano más cercana y su desvío.</p>
+  <p>Cada familia tiene su escala de fábrica, con Do como base. Las notas que llegan por CV se ajustan a ella. Los números son cents sobre Do; entre paréntesis, la nota de piano más cercana y su desvío.</p>
   <table>
-    <tr><th>Escala</th><th>Sonidos</th><th>Notas</th></tr>
-    <tr><td class="k">Kurd</td><td class="w">1</td><td>Do Re Mi♭ Fa Sol La♭ Si♭</td></tr>
+    <tr><th>Escala</th><th>Familia</th><th>Notas</th></tr>
+    <tr><td class="k">Equi&shy;heptatónica</td><td class="w">1</td><td><span class="cents">0 171 343 514 686 857 1029</span><br>Do (Re −29) (Mi♭ +43) (Fa +14) (Sol −14) (La −43) (Si♭ +29)</td></tr>
     <tr><td class="k">Slendro</td><td class="w">2</td><td><span class="cents">0 240 480 720 960</span><br>Do (Re +40) (Fa −20) (Sol +20) (Si♭ −40)</td></tr>
-    <tr><td class="k">Equi&shy;heptatónica</td><td class="w">3, 5</td><td><span class="cents">0 171 343 514 686 857 1029</span><br>Do (Re −29) (Mi♭ +43) (Fa +14) (Sol −14) (La −43) (Si♭ +29)</td></tr>
-    <tr><td class="k">Mayor</td><td class="w">4, 6, 8, 10, 15</td><td>Do Re Mi Fa Sol La Si</td></tr>
-    <tr><td class="k">Pentatónica menor</td><td class="w">7, 13</td><td>Do Mi♭ Fa Sol Si♭</td></tr>
-    <tr><td class="k">Pentatónica mayor</td><td class="w">14, 16</td><td>Do Re Mi Sol La</td></tr>
-    <tr><td class="k">Hirajoshi</td><td class="w">9</td><td>Do Re Mi♭ Sol La♭</td></tr>
-    <tr><td class="k">Menor</td><td class="w">11</td><td>Do Re Mi♭ Fa Sol La♭ Si♭</td></tr>
-    <tr><td class="k">Shur</td><td class="w">12</td><td><span class="cents">0 150 300 500 700 800 1000</span><br>Do (Re −50) Mi♭ Fa Sol La♭ Si♭</td></tr>
+    <tr><td class="k">Kurd</td><td class="w">3</td><td>Do Re Mi♭ Fa Sol La♭ Si♭</td></tr>
+    <tr><td class="k">Pentatónica mayor</td><td class="w">4</td><td>Do Re Mi Sol La</td></tr>
+    <tr><td class="k">Pentatónica menor</td><td class="w">5</td><td>Do Mi♭ Fa Sol Si♭</td></tr>
+    <tr><td class="k">Mayor</td><td class="w">6</td><td>Do Re Mi Fa Sol La Si</td></tr>
   </table>
-  <p class="note">Slendro, equiheptatónica y shur tienen notas que no existen en el piano.</p>
+  <p class="note">Slendro y equiheptatónica tienen notas que no existen en el piano.</p>
 
   <h2 style="margin-top:5mm">Elegir la escala</h2>
-  <p class="note" style="margin-top:0">Con el botón apretado, la posición de P3 elige una opción; al soltar queda guardada para ese sonido. Cada cambio de opción hace sonar una subida corta de esa escala.</p>
+  <p class="note" style="margin-top:0">Con el botón apretado, la posición de P3 elige una opción; al soltar queda guardada para esa familia. Cada cambio de opción hace sonar una subida corta de esa escala.</p>
   <table class="tight">
     <tr><th>P3, de izquierda a derecha</th><th>Opción</th></tr>
-    <tr><td class="k"><span class="num">1</span></td><td>Escala propia del sonido (de fábrica)</td></tr>
+    <tr><td class="k"><span class="num">1</span></td><td>Escala propia de la familia (de fábrica)</td></tr>
     <tr><td class="k"><span class="num">2–9</span></td><td>Mayor, menor natural, pentatónica mayor, pentatónica menor, Hirajoshi, Shur, Slendro, equiheptatónica</td></tr>
     <tr><td class="k"><span class="num">10</span></td><td>Cromática: las notas se ajustan a los semitonos.</td></tr>
     <tr><td class="k"><span class="num">11</span></td><td>Libre: las notas siguen el CV sin ajuste, con cualquier altura intermedia. Sirve para deslizar la altura o para afinaciones propias.</td></tr>
@@ -135,7 +128,7 @@
   <p class="note" style="margin-top:0">Doble click (menos de 300 ms entre pulsaciones), segunda pulsación apretada y girar P3: 12 tónicas, de Do a Si, para todo el módulo. Solo afecta a los modos de escala.</p>
 </section>
 
-<!-- Cómo suena cada golpe -->
+<!-- 4 · Cómo suena cada golpe -->
 <section>
   <h2>Cómo suena cada golpe</h2>
   <h3 style="margin-top:0">Notas a la vez</h3>
@@ -146,55 +139,49 @@
     <tr><td class="k">Golpes muy rápidos</td><td>Si el módulo no alcanza a preparar la nota, ese golpe no suena. Con ritmos normales casi no ocurre.</td></tr>
   </table>
 
-  <h3>Rasgueo dentro de un golpe</h3>
-  <table class="tight">
-    <tr><th>Sonido</th><th>Cómo entran las cuerdas</th></tr>
-    <tr><td class="k">Ronroco</td><td>La segunda cuerda del par entra 1,5 ms después.</td></tr>
-    <tr><td class="k">Guitarrón</td><td>Tres cuerdas al unísono entre <span class="num">0</span> y <span class="num">9</span> ms, las octavas entre <span class="num">13</span> y <span class="num">22</span> ms y una cuerda más aguda hacia los <span class="num">24</span> ms.</td></tr>
-    <tr><td class="k">Diablitos</td><td>Cuatro cuerdas (nota, octava, quinta arriba y dos octavas), una cada <span class="num">10</span> ms.</td></tr>
-    <tr><td class="k">Los demás</td><td>Todas las cuerdas o modos entran juntos.</td></tr>
-  </table>
-
   <h3>Variación orgánica</h3>
-  <p>En todos los sonidos, cada golpe cambia un poco, así dos golpes iguales no suenan idénticos.</p>
+  <p>Cada golpe cambia un poco, así dos golpes iguales no suenan idénticos. La fuerza del golpe no se controla desde afuera: el timbre y el largo de la nota son lo que se toca.</p>
   <table class="tight">
     <tr><th>Qué varía</th><th>Cuánto</th></tr>
-    <tr><td class="k">Fuerza del golpe (timbre)</td><td class="w">±<span class="num">8</span> %</td></tr>
+    <tr><td class="k">Timbre del golpe</td><td class="w">±<span class="num">8</span> %</td></tr>
     <tr><td class="k">Nivel</td><td class="w"><span class="num">0</span> a −<span class="num">2</span> dB</td></tr>
     <tr><td class="k">Balance de armónicos o parciales</td><td class="w">±<span class="num">20</span> %</td></tr>
     <tr><td class="k">Punto de pulsación (cuerdas)</td><td class="w">±<span class="num">6</span> %</td></tr>
     <tr><td class="k">Uña o yema, ruido del ataque (cuerdas)</td><td class="w">±<span class="num">25</span> %</td></tr>
     <tr><td class="k">Momento de entrada</td><td class="w"><span class="num">0</span> a <span class="num">3</span> ms de retraso</td></tr>
   </table>
-  <p class="note">Los retrasos del rasgueo se suman a este momento de entrada.</p>
+  <p class="note">El retraso del rasgueo entre IN1 e IN2 se suma a este momento de entrada.</p>
+
+  <h3>Rasgueo dentro de una nota</h3>
+  <table class="tight">
+    <tr><th>Instrumento</th><th>Cómo entran las cuerdas</th></tr>
+    <tr><td class="k">Charango y ronroco</td><td>La segunda cuerda del par entra unos 1,5 ms después.</td></tr>
+    <tr><td class="k">Guitarrón</td><td>Tres cuerdas al unísono entre <span class="num">0</span> y <span class="num">9</span> ms, las octavas entre <span class="num">13</span> y <span class="num">22</span> ms y una cuerda más aguda hacia los <span class="num">24</span> ms.</td></tr>
+    <tr><td class="k">Los demás</td><td>Todas las cuerdas o modos entran juntos.</td></tr>
+  </table>
 </section>
 
-<!-- 4 · LED, memoria, carga -->
+<!-- 5 · Botón, LED, memoria, carga -->
 <section>
   <h2>Botón</h2>
   <table class="tight">
     <tr><th>Pulsación</th><th>Tiempo</th><th>Qué hace</th></tr>
-    <tr><td class="k">Corta</td><td class="w"><span class="num">&lt;2</span> s</td><td>Sonido siguiente (se aplica 300 ms después de soltar).</td></tr>
-    <tr><td class="k">Larga</td><td class="w"><span class="num">&ge;2</span> s</td><td>Sonido anterior. Desde los 2 s el LED se pone blanco suave.</td></tr>
-    <tr><td class="k">Apretado y P3</td><td class="w">&nbsp;</td><td>Elige la escala del sonido.</td></tr>
+    <tr><td class="k">Corta</td><td class="w"><span class="num">&lt;2</span> s</td><td>Familia siguiente (se aplica 300 ms después de soltar).</td></tr>
+    <tr><td class="k">Larga</td><td class="w"><span class="num">&ge;2</span> s</td><td>Familia anterior. Desde los 2 s el LED se pone blanco suave.</td></tr>
+    <tr><td class="k">Apretado y P3</td><td class="w">&nbsp;</td><td>Elige la escala de la familia.</td></tr>
     <tr><td class="k">Doble click y P3</td><td class="w">&nbsp;</td><td>Elige la tónica (segunda pulsación apretada).</td></tr>
   </table>
 
   <h2 style="margin-top:5mm">LED</h2>
-  <table>
-    <tr><th>El LED muestra</th><th>Cuándo</th></tr>
-    <tr><td class="k">Color del sonido</td><td>Siempre, tenue en reposo (ver la tabla de sonidos).</td></tr>
-    <tr><td class="k">Destello del color</td><td>Con cada golpe; sigue el nivel de la salida.</td></tr>
-    <tr><td class="k">Blanco suave</td><td>Botón apretado más de 2 s: al soltar, sonido anterior.</td></tr>
-    <tr><td class="k">Blanco</td><td>Eligiendo la escala. Magenta: eligiendo la tónica.</td></tr>
-  </table>
-
-  <h2 style="margin-top:5mm">Memoria</h2>
+  <p class="note" style="margin-top:0">Para quien tiene el LED RGB del Melon conectado. Sin él, el módulo funciona igual.</p>
   <table class="tight">
-    <tr><th>Se guarda al apagar</th></tr>
-    <tr><td>Sonido</td></tr>
-    <tr><td>Escala de cada sonido</td></tr>
-    <tr><td>Tónica</td></tr>
+    <tr><th>El LED muestra</th><th>Cuándo</th></tr>
+    <tr><td class="k">Color de la familia</td><td>Siempre, tenue en reposo (ver la tabla de familias).</td></tr>
+    <tr><td class="k">Destello del color</td><td>En cada golpe. Después el brillo sigue el nivel de la salida, así que se apaga con la cola de las notas.</td></tr>
+    <tr><td class="k">Blanco, 1 parpadeo</td><td>Se cambió de familia (siguiente o anterior).</td></tr>
+    <tr><td class="k">Blanco suave</td><td>Botón apretado 2 s o más: al soltar, familia anterior.</td></tr>
+    <tr><td class="k">Blanco medio</td><td>Botón apretado con P3 en movimiento: eligiendo la escala.</td></tr>
+    <tr><td class="k"><span class="sw" style="background:#FF00FF"></span>Magenta</td><td>Doble click con la segunda pulsación apretada: eligiendo la tónica.</td></tr>
   </table>
 
   <h2 style="margin-top:5mm">Cargar el firmware</h2>
