@@ -243,12 +243,26 @@ static const uint32_t TOGETHER_US = 5000;   // IN2 up to 5 ms before IN1 counts 
 static const uint32_t IN2_WAIT_US = 300;    // IN2 alone waits this long for IN1
 // IN1 + IN2 together: in these sounds the IN2 note follows like a strum;
 // in the others both notes start on the same sample.
+static uint32_t g_rand = 2463534242u;
+static inline uint32_t rand_u() { g_rand ^= g_rand << 13; g_rand ^= g_rand >> 17; g_rand ^= g_rand << 5; return g_rand >> 5; }
 static float strumMs(uint8_t sound) {
   switch (esp::SOUNDS[sound].a) {
-    case esp::GAMELAN_FAM: return 18.0f;  // two players interlocking (kotekan)
     case esp::GUITARRON: return 18.0f;  // strummed
-    default:             return 0.0f;
+    default:
+      // the families with a timbre axis: a strum of 12..25 ms, different on every hit
+      return esp::hasAxis(esp::SOUNDS[sound].a) ? 12.0f + 13.0f * (rand_u() & 1023) / 1023.0f : 0.0f;
   }
+}
+
+// IN2 plays the same note at another point of the axis: P1 displaced by 15..40 % of the travel,
+// to either side, and bounced back at the ends so that it never leaves 0..1.
+static float displaced(float p1) {
+  float d = 0.15f + 0.25f * (rand_u() & 1023) / 1023.0f;
+  if (rand_u() & 0x400) d = -d;
+  float q = p1 + d;
+  if (q > 1.0f) q = 2.0f - q;
+  if (q < 0.0f) q = -q;
+  return esp::clampf(q, 0.0f, 1.0f);
 }
 
 // IN1 plays the sound (first instrument of a pair); IN2 plays an accented note
@@ -349,7 +363,8 @@ static void play_note(bool in1, bool in2) {
   int a = in1 ? prepare_note(freq, vel, false, p1) : -1;
   // pairs: IN2 changes instrument, no extra strength; single sounds: +0.6
   bool pair = esp::SOUNDS[g_instr].b != esp::NO_ENGINE;
-  int b = in2 ? prepare_note(freq, pair ? vel : fminf(2.0f, vel + 0.6f), true, p1) : -1;
+  g_rand ^= micros();
+  int b = in2 ? prepare_note(freq, pair ? vel : fminf(2.0f, vel + 0.6f), true, axis ? displaced(p1) : p1) : -1;
   if (a >= 0 && b >= 0) voices[b].wait += (int)(FS * strumMs(g_instr) / 1000.0f);
   release_notes(a, b);
 }
@@ -522,6 +537,31 @@ static void update_led() {
 
 // Timing report over USB serial: note-on time and the audio cost of four
 // voices, per sound, at C2 with the reference strike (a pair: plain / accented).
+// 'B': the same cost along P1 (every 0.1) for the families, at C2 and C4.
+static void benchSweep() {
+  int slot = POOL - 1;
+  if (vstate[slot] != V_FREE) { Serial.println("busy, try again"); return; }
+  vstate[slot] = V_PREP;
+  Serial.println("sound  midi  m=0.0 .. 1.0  (cycles x4 voices, budget 5461)");
+  for (int s = 0; s < esp::NUM_SOUNDS; s++) {
+    if (!esp::hasAxis(esp::SOUNDS[s].a)) continue;
+    for (int o = 0; o < 2; o++) {
+      float fr = o ? 261.63f : 65.41f;
+      Serial.printf("%2d  %s ", s + 1, o ? "C4" : "C2");
+      for (int k = 0; k <= 10; k++) {
+        voices[slot].noteOn(FS, s, fr, 1.0f, false, 4321u + k, 1.0f, ESP_GAINS, k / 10.0f);
+        volatile float sink = 0.0f;
+        uint32_t t1 = micros();
+        for (int i = 0; i < 2000; i++) sink += voices[slot].process();
+        uint32_t t2 = micros();
+        Serial.printf(" %5lu", (unsigned long)((t2 - t1) * (F_CPU / 1000000UL) * MAX_PLAYING / 2000UL));
+      }
+      Serial.println();
+    }
+  }
+  vstate[slot] = V_FREE;
+}
+
 static void bench() {
   int slot = POOL - 1;
   if (vstate[slot] != V_FREE) { Serial.println("busy, try again"); return; }
@@ -574,5 +614,5 @@ void loop() {
   update_audition();
   update_led();
   save_settings_if_idle();
-  if (Serial.available() && Serial.read() == 'b') bench();
+  if (Serial.available()) { int ch = Serial.read(); if (ch == 'b') bench(); else if (ch == 'B') benchSweep(); }
 }

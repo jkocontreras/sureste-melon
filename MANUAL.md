@@ -7,7 +7,7 @@ Este firmware convierte el Melon en un instrumento con sonidos de Esporas organi
 | Control | Qué hace |
 |---|---|
 | **IN1** | Toca una nota. |
-| **IN2** | Toca una nota acentuada: más fuerte y más brillante. |
+| **IN2** | Toca la misma nota en otro punto de la familia: P1 desplazado entre 15 y 40 % del recorrido, hacia un lado u otro (rebota en los extremos, distinto en cada golpe). Algo más fuerte que IN1. |
 | **P3 + CV** | La nota. El CV toca melodías (1V/oct) y P3 transpone. |
 | **P1** | La posición dentro de la familia: cada extremo es un instrumento y entre ellos el timbre cambia de forma continua (ver Sonidos). Se lee en el momento de cada golpe. |
 | **P2** | El largo de las notas. A la izquierda muy cortas, a la derecha largas. Cambia también las notas que ya están sonando. |
@@ -82,7 +82,7 @@ Cada recorrido es continuo: las proporciones de los armónicos, la caja, el bril
 
 ## IN1 e IN2 al mismo tiempo
 
-Si IN1 e IN2 llegan juntos suenan dos notas, una de cada entrada. En el gamelán la nota de IN2 entra 18 ms después, como un rasgueo. En las demás familias llegan juntas.
+Si IN1 e IN2 llegan juntos suenan dos notas de la misma altura, una de cada entrada, como un rasgueo: la de IN2 entra entre 12 y 25 ms después (distinto en cada golpe) y con el timbre desplazado.
 
 Un ejemplo con un divisor de clock: la salida rápida a IN1 y la lenta a IN2. Así algunas notas se doblan con una nota acentuada.
 

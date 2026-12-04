@@ -576,18 +576,19 @@ struct Sub {
   }
   void fillRonroco(StrPatch& P, float a, float b, float c) {
     patchInit(P);
-    float bright = 0.36f + a * 0.48f + 0.10f + (vel - 1.0f) * 0.30f;
-    float pos = 0.34f - a * 0.06f;
-    float oct = (0.50f + b * 0.58f) * (0.7f + 0.3f * vel);
+    float k = clampf((a - 0.35f) / 0.6f, 0.0f, 1.0f);  // 0 ronroco, 1 charango
+    float bright = fminf(1.0f, (0.36f + a * 0.48f + 0.10f + (vel - 1.0f) * 0.30f) * (0.85f + 0.25f * k));
+    float pos = 0.34f - 0.18f * k;
+    float oct = (0.50f + b * 0.58f) * (0.7f + 0.3f * vel) * (0.6f + 1.6f * k);
     float nz = ksNoise();
-    float t60 = fmaxf(0.4f, fminf(NOTE_SEC * 0.95f, 4.2f * powf(300.0f / freq, 0.35f))) * ksT60();
+    float t60 = fmaxf(0.4f, fminf(NOTE_SEC * 0.95f, 4.2f * powf(300.0f / freq, 0.35f))) * ksT60() * (1.3f - 0.75f * k);
     float bc = 1200.0f * log2f((freq + 0.5f + c * 1.0f) / freq);
     P.s[0] = {1.0f, pos,        bright,                      t60 * 0.92f, 0.42f,                  -bc / 2, 0.13f * nz, 0.0f, false};
     P.s[1] = {1.0f, pos + 0.09f, bright * 0.9f,              t60 * 1.22f, 0.34f,                   bc / 2, 0.16f * nz, 1.5f, false};
     P.s[2] = {2.0f, pos,        fminf(1.0f, bright * 0.95f), t60 * 0.85f, 0.55f * oct,             bc * 0.5f, 0.12f * nz, 0.0f, false};
     P.s[3] = {1.0f, pos * 0.5f, fminf(1.0f, bright * 1.4f),  t60 * 0.9f,  0.010f + a * 0.008f,     0.0f,   0.10f * nz, 0.0f, false};
-    P.pkDb[0] = 3.0f; P.pkDb[1] = 2.1f; P.pkDb[2] = -0.6f; P.pkDb[3] = 3.8f;
-    float nylFc = clampf(freq * 12.0f, 4200.0f, 7500.0f);
+    P.pkDb[0] = 3.0f * (1.3f - 0.9f * k); P.pkDb[1] = 2.1f * (1.3f - 0.9f * k); P.pkDb[2] = -0.6f; P.pkDb[3] = 3.8f;
+    float nylFc = clampf(freq * 12.0f, 4200.0f, 7500.0f) * (0.75f + 0.6f * k);
     P.mel0 = nylFc * 1.2f; P.mel1 = nylFc; P.melTau = 0.06f;
     P.onsetMs = 15.0f;
   }
@@ -618,28 +619,28 @@ struct Sub {
   void fillKora(StrPatch& P) {
     patchInit(P);
     const float a = 0.55f, b = 0.5f;
-    float bright = fminf(1.0f, 0.30f + a * 0.32f + vel * 0.10f) + ksBright();
-    float t60 = fmaxf(0.5f, fminf(NOTE_SEC * 0.95f, 3.2f * powf(280.0f / freq, 0.3f))) * ksT60();
+    float bright = fminf(1.0f, 0.30f + a * 0.32f + vel * 0.10f) * 0.8f + ksBright();
+    float t60 = fmaxf(0.5f, fminf(NOTE_SEC * 0.95f, 3.2f * powf(280.0f / freq, 0.3f))) * ksT60() * 1.3f;
     float bc = 1200.0f * log2f((freq + 0.5f) / freq), nz = ksNoise();
     P.s[0] = {1.0f, 0.11f, bright,         t60 * 0.92f, 0.50f, -bc / 2, 0.22f * nz, 0.0f, false};
     P.s[1] = {1.0f, 0.11f, bright * 0.97f, t60 * 1.22f, 0.34f,  bc / 2, 0.22f * nz, 0.0f, false};
     P.glide = 14.0f + vel * 16.0f; P.glideTau = 0.07f;
     float body = 0.5f + b * 0.5f;
-    P.pkDb[0] = 4.5f * body; P.pkDb[1] = 2.5f * body; P.pkDb[2] = -14.0f; P.pkDb[3] = 7.0f;
-    float nylFc = clampf(freq * 11.0f, 3200.0f, 7000.0f);
+    P.pkDb[0] = 6.3f * body; P.pkDb[1] = 3.5f * body; P.pkDb[2] = -14.0f; P.pkDb[3] = 7.0f;
+    float nylFc = clampf(freq * 11.0f, 3200.0f, 7000.0f) * 0.7f;
     P.mel0 = nylFc * 1.25f; P.mel1 = nylFc; P.melTau = 0.06f;
   }
   void fillKoto(StrPatch& P) {
     patchInit(P);
     const float a = 0.55f, b = 0.5f, c = 0.25f;
-    float bright = fminf(1.0f, 0.28f + a * 0.35f + vel * 0.12f) + ksBright();
-    float t60 = NOTE_SEC * 0.85f * ksT60();
+    float bright = fminf(1.0f, 0.28f + a * 0.35f + vel * 0.12f + 0.15f) + ksBright();
+    float t60 = NOTE_SEC * 0.85f * ksT60() * 0.75f;
     float bc = 1200.0f * log2f((freq + 0.6f) / freq), nz = ksNoise();
     P.s[0] = {1.0f, 0.185f, bright,         t60 * 0.92f, 0.50f, -bc / 2, 0.35f * nz, 0.0f, false};
     P.s[1] = {1.0f, 0.185f, bright * 0.97f, t60 * 1.18f, 0.34f,  bc / 2, 0.35f * nz, 0.0f, false};
-    if (accent) { P.glide = 10.0f + vel * 10.0f; P.glideTau = 0.055f; P.bend = 100.0f; P.bendT = 0.08f; P.bendW = 0.05f; }  // oshide
-    else        { P.glide = 10.0f + vel * 10.0f; P.glideTau = 0.055f; P.bend = c * 80.0f; }
-    P.atkC = 0.9f; P.atkA = 0.05f * (0.3f + vel * 0.7f); P.atkMs = 2.0f;
+    // no oshide here: IN2 does not bend the string, it moves the timbre along the axis of the family
+    P.glide = 10.0f + vel * 10.0f; P.glideTau = 0.055f; P.bend = c * 80.0f;
+    P.atkC = 0.9f; P.atkA = 0.08f * (0.3f + vel * 0.7f); P.atkMs = 2.0f;
     P.pkDb[4] = -16.0f; P.pkDb[5] = 7.0f + b * 5.0f;
     P.onsetMs = 5.0f;
   }
@@ -705,7 +706,7 @@ struct Sub {
     if (atkA > 0.0f) { trN = (int)lrintf(sr * L(A.atkMs, B.atkMs, x) * 0.001f); if (trN < 8) trN = 8; lp = 0.0f; }
     onsetN = (int)lrintf(sr * L(A.onsetMs, B.onsetMs, x) * 0.001f);
     // level along the axis: the same loudness (rms of the first 0.2 s at C4) at the three points
-    static const float GP[2][3] = {{1.00f, 1.00f, 1.40f}, {0.60f, 0.95f, 1.25f}};
+    static const float GP[2][3] = {{0.92f, 0.61f, 1.34f}, {0.52f, 1.06f, 1.40f}};
     const float* gp = GP[fam];
     famGain = m <= 0.5f ? L(gp[0], gp[1], x) : L(gp[1], gp[2], x);
   }
@@ -717,8 +718,8 @@ struct Sub {
   void setupBarras() {
     static const float PT[4][8] = {  // structure, brightness, position, release, resonator, its T60, mallet, membrane
       {0.91f,  0.40f, 0.22f, 0.75f, 0.0f, 1.0f, 0.50f, 0.0f},   // wood bar
-      {0.91f,  0.42f, 0.20f, 1.00f, 0.6f, 1.6f, 0.35f, 0.8f},   // Oaxaca marimba
-      {0.775f, 0.40f, 0.30f, 3.50f, 0.6f, 1.6f, 0.30f, 0.9f},   // balafon (fit; a stronger membrane lifts the peak far over the normalised one)
+      {0.91f,  0.42f, 0.20f, 1.00f, 0.6f, 1.6f, 0.35f, 0.0f},   // Oaxaca marimba
+      {0.775f, 0.40f, 0.30f, 3.50f, 0.6f, 1.6f, 0.30f, 0.0f},   // balafon (fit; a stronger membrane lifts the peak far over the normalised one)
       {0.78f,  0.45f, 0.12f, 2.50f, 0.0f, 1.0f, 0.00f, 0.0f}};  // brass bar
     float m = clampf(morph, 0.0f, 1.0f);
     float seg = m * 3.0f;
@@ -729,7 +730,7 @@ struct Sub {
     rCap = 16;
     setupRings(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
     // level along the axis: the same loudness (rms of the first 0.2 s at C4) at the four points
-    static const float GP[4] = {1.00f, 1.34f, 1.07f, 0.73f};
+    static const float GP[4] = {1.00f, 0.89f, 0.69f, 0.73f};
     famGain = GP[i] + (GP[i + 1] - GP[i]) * x;
   }
   // Handpan family on one axis (P1 = m): 0 handpan, 1 handpan with gu. Every quantity of setupHandpan and
@@ -742,6 +743,7 @@ struct Sub {
     float parc = hpmParc(0.5f); parc += (3.60f - parc) * vel * 0.7f;
     const float tC = 0.30f;
     makeBurst(0.010f, 0.06f + a * 0.74f);
+    famGain = 0.71f;  // -3 dB: the longest tails of the six families, they stack the most
     float jit = rng.bip() * 2.0f * m;  // whole-note jitter of the gu version, cents
     auto det = [&](float c) { return powf(2.0f, (jit + c * m) / 1200.0f); };
     addMode(freq * det(0),     1.0f,                 L(0.60f, 0.46f, m), FUND);
@@ -760,7 +762,7 @@ struct Sub {
     // "tok" of the dome: noise burst through a 280 Hz resonator
     if (m > 0.0f) {
       tok.set(sr, 280.0f, expf(-PI_F * 280.0f / (5.0f * sr)));
-      tokNivel = 0.20f * (0.6f + 0.4f * vel) * m;
+      tokNivel = 0.20f * (0.6f + 0.4f * vel) * m * m;
       tokE = 1.0f; tokK = expf(-1.0f / (sr * 0.012f));
       trN = (int)lrintf(sr * 0.04f);
     }
@@ -1407,7 +1409,7 @@ struct Voice {
         if (usesN1(engs[k])) g1 = g; else g2 = g;
         // bars family: the membrane adds to the peak after the measured stage (the peak grows ~x(1 + 0.75 * membrane)
         // in the bars; in the bank everything is normalised to 0.8 with the membrane included)
-        if (engs[k] == BARRAS) g2 = g * u.famGain / (1.0f + 0.75f * (u.hasMemb ? u.mCant : 0.0f));
+        if (engs[k] == BARRAS || engs[k] == HANDPAN_FAM) g2 = g * u.famGain / (1.0f + 0.75f * (u.hasMemb ? u.mCant : 0.0f));
         if (engs[k] == MBIRA || (engs[k] == LAMELO && mu > 0.0f)) {
           // the tins are drawn per note, so the final level is measured too
           u.start(sr, engs[k], f, v, sd, arena + used, ARENA - used, g1, 1.0f, accent, morph);
