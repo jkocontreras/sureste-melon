@@ -1,6 +1,6 @@
 # Esporas para Melon
 
-Este firmware convierte el Melon en un instrumento con sonidos de Esporas organizados en familias. Cada familia es un instrumento amplio: P1 recorre su timbre de un extremo al otro. Hay seis familias: lamelófonos, gamelán, handpan, barras, cuerdas de caja y arpas y cítaras. Cada golpe toca una nota, y las notas anteriores siguen sonando mientras se apagan. Pueden sonar hasta cuatro notas a la vez.
+Este firmware convierte el Melon en un instrumento con sonidos de Esporas organizados en familias. Cada familia es un instrumento amplio: P1 recorre su timbre de un extremo al otro. Hay seis familias: lamelófonos, gamelán, handpan, barras, cuerdas de caja y arpas y cítaras. Cada golpe toca una nota, y las notas anteriores siguen sonando mientras se apagan. Pueden sonar hasta cuatro notas a la vez. La versión en inglés está en [README.md](README.md).
 
 ## Controles
 
@@ -17,7 +17,7 @@ Este firmware convierte el Melon en un instrumento con sonidos de Esporas organi
 | **Doble click, con la segunda pulsación apretada, y P3** | Elige la tónica de todo el módulo (ver Escalas). |
 | **OUT** | Salida de audio. |
 
-La nota y la fuerza se toman en el momento de cada golpe.
+La nota y la posición de P1 se toman en el momento de cada golpe.
 
 ## Sonidos
 
@@ -60,8 +60,8 @@ Cada recorrido es continuo: las proporciones de los armónicos, la caja, el bril
 | P1 | Cómo suena |
 |---|---|
 | Izquierda | Barra de madera: seca y corta, con golpe de mazo. |
-| Centro izquierda | Marimba de Oaxaca: con caja resonante y zumbido de membrana. |
-| Centro derecha | Balafón: más brillante, con zumbido de membrana. |
+| Centro izquierda | Marimba de Oaxaca: con caja resonante. |
+| Centro derecha | Balafón: más brillante y de cola larga. |
 | Derecha | Barra de metal: larga y brillante. |
 
 ### Cuerdas de caja
@@ -77,18 +77,18 @@ Cada recorrido es continuo: las proporciones de los armónicos, la caja, el bril
 | P1 | Cómo suena |
 |---|---|
 | Izquierda | Kora: dos cuerdas por nota, cuerpo de calabaza. |
-| Centro | Koto: más ataque y brillo; con IN2 la cuerda se dobla hacia arriba al inicio (oshide). |
+| Centro | Koto: más ataque y brillo, de cola más corta. |
 | Derecha | Santur: cuatro cuerdas, muy brillante, con un halo de cuerdas simpáticas. |
 
 ## IN1 e IN2 al mismo tiempo
 
-Si IN1 e IN2 llegan juntos suenan dos notas de la misma altura, una de cada entrada, como un rasgueo: la de IN2 entra entre 12 y 25 ms después (distinto en cada golpe) y con el timbre desplazado.
+Si IN1 e IN2 llegan juntos suenan dos notas de la misma altura, una de cada entrada, como un rasgueo: la de IN2 entra entre 12 y 25 ms después (distinto en cada golpe) y con el timbre desplazado. Cada nota baja 3 dB en ese caso, para que la suma no sature.
 
-Un ejemplo con un divisor de clock: la salida rápida a IN1 y la lenta a IN2. Así algunas notas se doblan con una nota acentuada.
+Un ejemplo con un divisor de clock: la salida rápida a IN1 y la lenta a IN2. Así algunas notas se doblan con otra mirada del mismo instrumento.
 
 ## Escalas
 
-Cada instrumento tiene su escala, la misma que usa en Esporas. Las notas que llegan por CV se ajustan a esa escala. Algunas escalas, como slendro, equiheptatónica y shur, tienen notas que no existen en el piano.
+Cada familia tiene su escala, la misma que usa su instrumento en Esporas. Las notas que llegan por CV se ajustan a esa escala. Algunas escalas, como slendro, equiheptatónica y shur, tienen notas que no existen en el piano.
 
 ### Elegir la escala
 
@@ -130,7 +130,7 @@ En todos los sonidos, cada golpe cambia un poco, así dos golpes iguales no suen
 
 | Qué varía | Cuánto |
 |---|---|
-| Fuerza del golpe (timbre) | ±8 % |
+| Timbre del golpe | ±8 % |
 | Nivel | 0 a −2 dB |
 | Balance de armónicos o parciales | ±20 % |
 | Momento de entrada | 0 a 3 ms de retraso |
