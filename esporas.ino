@@ -318,8 +318,8 @@ static float quantise(float midi, uint8_t sound, uint8_t sel, uint8_t tonic) {
 }
 
 // The LED confirms a choice: every option has its own colour while the button is held.
-// Scale: option 0 (the family's own) is white and options 1..10 go around the colour wheel.
-// Tonic: the 12 tonics go around the colour wheel, paler than the scales.
+// Scale: option 0 (the family's own) is white and options 1..10 use ten hues of the colour wheel.
+// Tonic: the 12 tonics use twelve hues, paler than the scales.
 static uint32_t hsv(float h, float sat) {
   h = fmodf(h, 360.0f) / 60.0f;
   int i = (int)h; float f = h - i;
@@ -329,8 +329,15 @@ static uint32_t hsv(float h, float sat) {
                case 3: r = p; g = q; b = v; break; case 4: r = t; g = p; b = v; break; default: r = v; g = p; b = q; }
   return ((uint32_t)(r * 255) << 16) | ((uint32_t)(g * 255) << 8) | (uint32_t)(b * 255);
 }
-static uint32_t scale_colour(uint8_t sel) { return sel == 0 ? 0xFFFFFF : hsv((sel - 1) * 36.0f, 1.0f); }
-static uint32_t tonic_colour(uint8_t tonic) { return hsv(tonic * 30.0f, 0.55f); }
+// The hues are shuffled so that neighbouring options never look alike (a warm one next to a cold one).
+static uint32_t scale_colour(uint8_t sel) {
+  static const uint8_t ORD[10] = {0, 5, 2, 7, 4, 9, 6, 1, 8, 3};  // hue = ORD * 36 degrees
+  return sel == 0 ? 0xFFFFFF : hsv(ORD[(sel - 1) % 10] * 36.0f, 1.0f);
+}
+static uint32_t tonic_colour(uint8_t tonic) {
+  static const uint8_t ORD[12] = {0, 7, 2, 9, 4, 11, 6, 1, 8, 3, 10, 5};  // hue = ORD * 30 degrees
+  return hsv(ORD[tonic % 12] * 30.0f, 0.55f);
+}
 
 static void play_note(bool in1, bool in2) {
   uint32_t trigUs = micros();

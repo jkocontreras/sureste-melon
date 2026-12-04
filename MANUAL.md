@@ -92,7 +92,7 @@ Cada instrumento tiene su escala, la misma que usa en Esporas. Las notas que lle
 
 ### Elegir la escala
 
-Con el botón apretado, se gira P3 y la posición del pote elige entre 11 opciones. Las notas que suenan en ese momento ya usan la opción elegida, y el LED muestra el color de la opción elegida mientras el botón sigue apretado (blanco para la escala propia; las demás recorren la rueda de colores desde el rojo, en este orden: mayor rojo, menor naranja, pentatónica mayor amarillo verdoso, pentatónica menor verde, Hirajoshi verde agua, Shur cian, Slendro azul claro, equiheptatónica azul, cromática violeta, libre rosa). Al soltar el botón queda guardada para ese sonido. Cada sonido conserva su propia elección.
+Con el botón apretado, se gira P3 y la posición del pote elige entre 11 opciones. Las notas que suenan en ese momento ya usan la opción elegida, y el LED muestra el color de la opción elegida mientras el botón sigue apretado. Los colores están mezclados para que dos opciones vecinas no se parezcan: escala propia blanco, mayor rojo, menor cian, pentatónica mayor amarillo verdoso, pentatónica menor azul, Hirajoshi verde, Shur rosa, Slendro azul claro, equiheptatónica naranja, cromática violeta, libre verde lima. Al soltar el botón queda guardada para ese sonido. Cada sonido conserva su propia elección.
 
 | Posición de P3 (de izquierda a derecha) | Opción |
 |---|---|
@@ -112,7 +112,7 @@ La selección empieza cuando P3 se mueve un poco con el botón apretado. Una pul
 
 ### Elegir la tónica
 
-La tónica es la nota de partida de las escalas (Do, Do#, Re… hasta Si). Vale para todo el módulo. Se hace un doble click (dos pulsaciones con menos de 300 ms entre ellas), se deja apretada la segunda y se gira P3, que elige entre las 12 tónicas. El LED muestra un color más pálido para cada tónica, recorriendo la rueda de colores de Do (rojo) a Si. Si P3 no se mueve, la tónica queda como estaba. Solo afecta a los modos de escala: en cromática y libre no tiene efecto.
+La tónica es la nota de partida de las escalas (Do, Do#, Re… hasta Si). Vale para todo el módulo. Se hace un doble click (dos pulsaciones con menos de 300 ms entre ellas), se deja apretada la segunda y se gira P3, que elige entre las 12 tónicas. El LED muestra un color más pálido para cada tónica, también mezclados para que dos vecinas no se parezcan: Do rojo, Do♯ azul claro, Re amarillo, Re♯ violeta, Mi verde, Fa rosa, Fa♯ cian, Sol naranja, Sol♯ azul, La verde lima, La♯ magenta, Si verde agua. Si P3 no se mueve, la tónica queda como estaba. Solo afecta a los modos de escala: en cromática y libre no tiene efecto.
 
 ## Cómo suena cada golpe
 
