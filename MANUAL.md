@@ -1,16 +1,16 @@
 # Esporas para Melon
 
-Este firmware convierte el Melon en un instrumento con dieciséis sonidos de Esporas: cuerdas pulsadas, percusiones afinadas, barras de metal y de madera y cuencos. Cada golpe toca una nota, y las notas anteriores siguen sonando mientras se apagan. Pueden sonar hasta cuatro notas a la vez.
+Este firmware convierte el Melon en un instrumento con sonidos de Esporas organizados en familias. Cada familia es un instrumento amplio: P1 recorre su timbre de un extremo al otro. Hay seis familias: lamelófonos, gamelán, handpan, barras, cuerdas de caja y arpas y cítaras. Cada golpe toca una nota, y las notas anteriores siguen sonando mientras se apagan. Pueden sonar hasta cuatro notas a la vez.
 
 ## Controles
 
 | Control | Qué hace |
 |---|---|
 | **IN1** | Toca una nota. |
-| **IN2** | En los sonidos con dos instrumentos toca el segundo, con la misma fuerza y el mismo volumen que IN1 (ver la tabla de sonidos). En los demás toca una nota acentuada: más fuerte y más brillante. |
+| **IN2** | Toca una nota acentuada: más fuerte y más brillante. |
 | **P3 + CV** | La nota. El CV toca melodías (1V/oct) y P3 transpone. |
-| **P1** | La fuerza del golpe, sobre todo como timbre: a la izquierda suave y oscuro, a la derecha brillante y con más ataque. El volumen cambia poco, unos 3 dB en todo el recorrido. |
-| **P2** | El largo de las notas. A la izquierda muy cortas, a la derecha largas. Cambia también las notas que ya están sonando. En el pizzicato, el mínimo es de unos 100 ms. |
+| **P1** | La posición dentro de la familia: cada extremo es un instrumento y entre ellos el timbre cambia de forma continua (ver Sonidos). Se lee en el momento de cada golpe. |
+| **P2** | El largo de las notas. A la izquierda muy cortas, a la derecha largas. Cambia también las notas que ya están sonando. |
 | **Botón corto** (menos de 2 segundos) | Pasa al sonido siguiente. El cambio ocurre 300 ms después de soltar, para dejar espacio al doble click. |
 | **Botón largo** (2 segundos o más) | Vuelve al sonido anterior. Desde los 2 segundos el LED se pone blanco suave. |
 | **Botón apretado y P3** | Elige la escala del sonido actual (ver Escalas). |
@@ -21,34 +21,70 @@ La nota y la fuerza se toman en el momento de cada golpe.
 
 ## Sonidos
 
-| # | Sonido | Con IN2 | Escala |
+| # | Familia | Recorrido de P1, de izquierda a derecha | Escala de fábrica |
 |---|---|---|---|
-| 1 | Handpan | Handpan con gu (más grave y resonante) | Kurd |
-| 2 | Gamelán | Campanas de Bali | Slendro |
-| 3 | Balafón | Golpe acentuado | Equiheptatónica |
-| 4 | Likembé | Golpe acentuado | Mayor |
-| 5 | Sanza | Golpe acentuado; aparece el zumbido de la membrana | Equiheptatónica |
-| 6 | Mbira | Golpe acentuado; las latitas suenan siempre, más fuertes y más largas | Mayor |
-| 7 | Ronroco | Charango (una octava arriba) | Pentatónica menor |
-| 8 | Kora | Golpe acentuado | Mayor |
-| 9 | Koto | La nota sube un semitono y vuelve | Hirajoshi |
-| 10 | Guitarrón | Diablitos | Mayor |
-| 11 | Pizzicato | Golpe acentuado | Menor |
-| 12 | Santur | Golpe acentuado | Shur |
-| 13 | Metal (barra de latón) | Golpe acentuado | Pentatónica menor |
-| 14 | Madera (barra) | Golpe acentuado | Pentatónica mayor |
-| 15 | Marimba de Oaxaca | Golpe acentuado | Mayor |
-| 16 | Cuencos | Golpe acentuado | Pentatónica mayor |
+| 1 | Lamelófonos | Sanza, likembé, mbira | Equiheptatónica |
+| 2 | Gamelán | Gamelán, campanas de Bali, cuencos | Slendro |
+| 3 | Handpan | Handpan, handpan con gu | Kurd (menor) |
+| 4 | Barras | Madera, marimba de Oaxaca, balafón, metal | Pentatónica mayor |
+| 5 | Cuerdas de caja | Ronroco, charango, guitarrón | Pentatónica menor |
+| 6 | Arpas y cítaras | Kora, koto, santur | Mayor |
 
-Los sonidos 13 a 15 usan un banco de resonadores basado en Rings, de Mutable Instruments (Emilie Gillet, licencia MIT). Sus escalas son provisorias. El sonido 16 son cuencos tibetanos: cada modo suena como un par de frecuencias casi iguales y por eso la nota se mueve con un batido lento.
+Cada recorrido es continuo: las proporciones de los armónicos, la caja, el brillo del golpe y los demás rasgos de cada instrumento se mueven juntos entre un punto y el siguiente. La escala es una sola por familia y no cambia al mover P1 (se cambia con el botón apretado y P3). Después del sonido 6 viene el 1, y antes del 1 está el 6.
 
-Después del sonido 16 viene el 1, y antes del 1 está el 16.
+### Lamelófonos
+
+| P1 | Cómo suena |
+|---|---|
+| Izquierda | Sanza de bambú: lengüetas de bambú en una caja de madera, apagada y con el "tuc" del dedo. Con IN2 despierta el zumbido de la membrana. |
+| Centro | Likembé: lengüetas de metal, más brillante, con un zumbido de máquina. |
+| Derecha | Mbira: lengüetas de metal con saturación y las latitas que suenan al golpear (en dos de cada tres notas; con IN2, siempre y más largas). |
+
+### Gamelán
+
+| P1 | Cómo suena |
+|---|---|
+| Izquierda | Gamelán: una nota con su pareja desafinada unos 4 Hz (el batido llamado ombak) y pocos armónicos, que se apagan rápido. |
+| Centro | Campanas de Bali: más brillantes, con armónicos agudos y un batido de 6,5 Hz. Es el punto de mayor brillo del recorrido. |
+| Derecha | Cuencos: cada modo suena como un par de frecuencias casi iguales y por eso la nota se mueve con un batido lento. Más oscuros y con la cola más larga en las notas graves. |
+
+### Handpan
+
+| P1 | Cómo suena |
+|---|---|
+| Izquierda | Handpan: acero afinado con su armónico y el golpe del dedo. |
+| Derecha | Handpan con gu: se suma el cuerpo grave del gu (unos 60 Hz), con más batido y cola más larga. |
+
+### Barras
+
+| P1 | Cómo suena |
+|---|---|
+| Izquierda | Barra de madera: seca y corta, con golpe de mazo. |
+| Centro izquierda | Marimba de Oaxaca: con caja resonante y zumbido de membrana. |
+| Centro derecha | Balafón: más brillante, con zumbido de membrana. |
+| Derecha | Barra de metal: larga y brillante. |
+
+### Cuerdas de caja
+
+| P1 | Cómo suena |
+|---|---|
+| Izquierda | Ronroco: cuerdas dobles con octava, más grave y de cuerpo redondo. |
+| Centro | Charango: más brillante, cuerdas agudas. |
+| Derecha | Guitarrón: cuatro cuerdas al unísono, octavas y una tercera armónica; más brillante y con la fundamental recortada. |
+
+### Arpas y cítaras
+
+| P1 | Cómo suena |
+|---|---|
+| Izquierda | Kora: dos cuerdas por nota, cuerpo de calabaza. |
+| Centro | Koto: más ataque y brillo; con IN2 la cuerda se dobla hacia arriba al inicio (oshide). |
+| Derecha | Santur: cuatro cuerdas, muy brillante, con un halo de cuerdas simpáticas. |
 
 ## IN1 e IN2 al mismo tiempo
 
-Si IN1 e IN2 llegan juntos suenan dos notas, una de cada entrada. En el gamelán y el guitarrón la nota de IN2 entra 18 ms después, como un rasgueo. En los demás sonidos llegan juntas.
+Si IN1 e IN2 llegan juntos suenan dos notas, una de cada entrada. En el gamelán la nota de IN2 entra 18 ms después, como un rasgueo. En las demás familias llegan juntas.
 
-Un ejemplo con un divisor de clock: la salida rápida a IN1 y la lenta a IN2. Así algunas notas se doblan con el segundo instrumento.
+Un ejemplo con un divisor de clock: la salida rápida a IN1 y la lenta a IN2. Así algunas notas se doblan con una nota acentuada.
 
 ## Escalas
 
@@ -88,37 +124,26 @@ La tónica es la nota de partida de las escalas (Do, Do#, Re… hasta Si). Vale 
 | Llega una quinta nota | La nota más antigua se apaga con un fundido de unos 3,5 ms. |
 | Golpes muy rápidos | Si el módulo no alcanza a preparar la nota, ese golpe no suena. Con ritmos normales casi no ocurre. |
 
-### Rasgueo dentro de un golpe
-
-| Sonido | Cómo entran las cuerdas |
-|---|---|
-| Ronroco | La segunda cuerda del par entra 1,5 ms después. |
-| Guitarrón | Tres cuerdas al unísono entre 0 y 9 ms, las octavas entre 13 y 22 ms y una cuerda más aguda hacia los 24 ms. |
-| Diablitos | Cuatro cuerdas (nota, octava, quinta arriba y dos octavas), una cada 10 ms. |
-| Los demás | Todas las cuerdas o modos entran juntos. |
-
 ### Variación orgánica
 
-En todos los sonidos, cada golpe cambia un poco, así dos golpes iguales no suenan idénticos.
+En todos los sonidos, cada golpe cambia un poco, así dos golpes iguales no suenan idénticos. En las cuerdas, que vuelven con sus familias, varían además el punto de pulsación y la uña o yema.
 
 | Qué varía | Cuánto |
 |---|---|
 | Fuerza del golpe (timbre) | ±8 % |
 | Nivel | 0 a −2 dB |
 | Balance de armónicos o parciales | ±20 % |
-| Punto de pulsación (cuerdas) | ±6 % |
-| Uña o yema, ruido del ataque (cuerdas) | ±25 % |
 | Momento de entrada | 0 a 3 ms de retraso |
 
-Los retrasos del rasgueo se suman a este momento de entrada.
+El retraso del rasgueo se suma a este momento de entrada.
 
 ## LED
 
-Cada sonido tiene su color: handpan cian, gamelán magenta, balafón verde, likembé amarillo, sanza café, mbira gris, ronroco ámbar, kora rojo, koto violeta, guitarrón azul, pizzicato menta, santur blanco, metal latón, madera café, marimba de Oaxaca terracota, cuencos bronce. El LED se ilumina con cada golpe.
+Cada familia tiene su color: lamelófonos amarillo, gamelán magenta, handpan celeste, barras café, cuerdas de caja ámbar y arpas y cítaras rojo. El LED se ilumina con cada golpe.
 
 ## Memoria
 
-El módulo recuerda el sonido y el modo de afinación al apagarlo.
+El módulo recuerda la familia, la escala de cada familia y la tónica al apagarlo.
 
 ## Cargar el firmware
 

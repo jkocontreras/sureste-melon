@@ -1,14 +1,13 @@
 /*
-ESPORAS — sixteen sounds from the Esporas sound bank for Melon / MOD2 (XIAO RP2350)
+ESPORAS — sounds of the Esporas sound bank for Melon / MOD2 (XIAO RP2350), redesigned as families
 
- 1 handpan (+ gu)      2 gamelan (+ Bali bells)   3 balafon      4 likembe
- 5 sanza               6 mbira                     7 ronroco (+ charango)
- 8 kora                9 koto                     10 guitarron (+ diablitos)
-11 pizzicato          12 santur
-13 metal (brass bar)  14 madera (wood bar)    15 Oaxaca marimba          16 singing bowls
-13 to 16 (2026-11-21): the Rings-type modal bank (Mutable Instruments Rings, Emilie Gillet, MIT) and the bowls, see
-Esporas/docs/Esporas_rings_investigacion.md. Scales of 13 to 15 are provisional.
-In the four pairs an accent on IN2 plays the second instrument.
+A sound is a family: POT1 moves the timbre along an axis inside it. Built so far:
+ 1 lamellophones: POT1 moves from sanza through likembe to mbira
+ 2 gamelan family: POT1 moves from gamelan through Bali bells to singing bowls
+ 3 handpan family: POT1 moves from handpan to handpan with gu
+ 4 bars family: POT1 moves from wood bar through Oaxaca marimba and balafon to brass bar
+ 5 box strings: ronroco > charango > guitarron    6 harps and zithers: kora > koto > santur
+All six families are built (see esporas_engine.h and MANUAL.md).
 Up to four notes ring at once: a new trigger never cuts the tails.
 
 Hardware:
@@ -16,8 +15,10 @@ POT3+CV  A2       Pitch, read at each trigger: CV 1V/oct, POT3 transposes
                   (C1 with POT3 fully left and no CV, about C1..B5). Three pitch modes: the
                   scale of the sound (as in Esporas, root C), semitones
                   (chromatic) or free (not quantised).
-POT1     A0       Strike strength, read at each trigger. Centre = the bank's
-                  reference strike; mostly timbre, the level moves ~3 dB.
+POT1     A0       Read at each trigger. Strike strength (centre = the bank's
+                  reference strike; mostly timbre, the level moves ~3 dB), except in
+                  the lamellophones, where it is the position on the axis sanza >
+                  likembe > mbira and the strike stays at the reference.
 POT2     A1       Decay, x0.02 (muted, ~40 ms) to x1 (the bank's decay, ~1.5 s);
                   centre ~0.2 s. It also acts on ringing notes
 IN1      GPIO7    Trigger
@@ -91,7 +92,7 @@ static volatile float g_level = 0.0f;
 // Pitch selection of each sound (button held + POT3): 0 = the sound's own scale,
 // 1..8 = a scale of the list, 9 = chromatic, 10 = free (not quantised).
 static const uint8_t SEL_FACTORY = 0, SEL_CHROMATIC = 9, SEL_FREE = 10, SEL_COUNT = 11;
-static uint8_t g_scaleSel[esp::NUM_SOUNDS];  // one per sound, kept in the EEPROM
+static uint8_t g_scaleSel[esp::NUM_ENGINES];  // one per sound, indexed by its first engine so a reordering does not move it; kept in the EEPROM
 static uint8_t g_tonic = 0;                  // 0..11 semitones above C, for the whole module
 static float g_decayMul = 1.0f, g_decayApplied = 1.0f;
 static uint32_t g_seed = 0x5EED1234u;
@@ -104,22 +105,12 @@ static bool g_dirty = false;
 static uint32_t g_changedMs = 0;
 
 static const uint32_t COLORS[esp::NUM_SOUNDS] = {
-  0x20C8FF,  // handpan: cyan
-  0xFF2AA0,  // gamelan: magenta
-  0x30FF40,  // balafon: green
-  0xFFD000,  // likembe: yellow
-  0xA05020,  // sanza: brown
-  0xC0C0C0,  // mbira: silver
-  0xFF7A00,  // ronroco: amber
-  0xFF3010,  // kora: red
-  0x8040FF,  // koto: violet
-  0x0040FF,  // guitarron: blue
-  0x60FFC0,  // pizzicato: mint
-  0xFFFFFF,  // santur: white
-  0xFFB000,  // metal: brass
-  0x9A5A28,  // madera: wood
-  0xFF6A30,  // marimba de Oaxaca: terracotta
-  0xC8A040,  // cuencos: bronze
+  0xFFD000,  // lamellophones (sanza > likembe > mbira): yellow
+  0xFF2AA0,  // gamelan family (gamelan > Bali bells > bowls): magenta
+  0x20C8FF,  // handpan family (handpan > handpan + gu): cyan
+  0x9A5A28,  // bars family (wood > Oaxaca marimba > balafon > brass): wood brown
+  0xFF7A00,  // box strings (ronroco > charango > guitarron): amber
+  0xFF3010,  // harps and zithers (kora > koto > santur): red
 };
 
 static inline float clamp01(float x) { return x < 0.0f ? 0.0f : (x > 1.0f ? 1.0f : x); }
@@ -223,13 +214,13 @@ static float readA2Counts() {
 static inline float strength(float x) { return (x < 0.5f) ? x * 2.0f : 1.0f + (x - 0.5f); }
 
 // Prepare a note in a free voice; it stays silent until released.
-static int prepare_note(float freq, float vel, bool accent) {
+static int prepare_note(float freq, float vel, bool accent, float morph) {
   int slot = -1;
   for (int i = 0; i < POOL; i++) if (vstate[i] == V_FREE) { slot = i; break; }
   if (slot < 0) return -1;  // triggers faster than the pool can recycle
   vstate[slot] = V_PREP;
   g_seed = g_seed * 1664525u + 1013904223u + micros();
-  voices[slot].noteOn(FS, g_instr, freq, vel, accent, g_seed, g_decayMul, ESP_GAINS);
+  voices[slot].noteOn(FS, g_instr, freq, vel, accent, g_seed, g_decayMul, ESP_GAINS, morph);
   return slot;
 }
 
@@ -241,7 +232,7 @@ static void release_notes(int a, int b) {
   if (b >= 0) vstate[b] = V_READY;
 }
 
-static void start_note(float freq, float vel, bool accent) { release_notes(prepare_note(freq, vel, accent), -1); }
+static void start_note(float freq, float vel, bool accent) { release_notes(prepare_note(freq, vel, accent, 0.5f), -1); }
 
 // IN2 rising edges are timestamped by an interrupt, so short clock pulses are
 // not missed and an IN2 edge that comes with IN1 is played together with it.
@@ -254,7 +245,7 @@ static const uint32_t IN2_WAIT_US = 300;    // IN2 alone waits this long for IN1
 // in the others both notes start on the same sample.
 static float strumMs(uint8_t sound) {
   switch (esp::SOUNDS[sound].a) {
-    case esp::GAMELAN:   return 18.0f;  // two players interlocking (kotekan)
+    case esp::GAMELAN_FAM: return 18.0f;  // two players interlocking (kotekan)
     case esp::GUITARRON: return 18.0f;  // strummed
     default:             return 0.0f;
   }
@@ -274,22 +265,12 @@ static const Scale SC_PENT = {5, {0, 200, 400, 700, 900}};
 static const Scale SC_HIRA = {5, {0, 200, 300, 700, 800}};
 static const Scale SC_SHUR = {7, {0, 150, 300, 500, 700, 800, 1000}};
 static const Scale* const SOUND_SCALE[esp::NUM_SOUNDS] = {
-  &SC_KURD,  // handpan
-  &SC_SLEN,  // gamelan
-  &SC_BALA,  // balafon
-  &SC_MAY,   // likembe (diatonic)
-  &SC_BALA,  // sanza
-  &SC_MAY,   // mbira
-  &SC_PEM,   // ronroco
-  &SC_MAY,   // kora
-  &SC_HIRA,  // koto
-  &SC_MAY,   // guitarron
-  &SC_MEN,   // pizzicato
-  &SC_SHUR,  // santur
-  &SC_PEM,   // metal (provisional)
-  &SC_PENT,  // madera (provisional)
-  &SC_MAY,   // marimba de Oaxaca (provisional)
-  &SC_PENT,  // cuencos
+  &SC_BALA,  // lamellophones (the sanza's scale; the choice does not move with POT1)
+  &SC_SLEN,  // gamelan family (Slendro)
+  &SC_KURD,  // handpan family (Kurd)
+  &SC_PENT,  // bars family (major pentatonic)
+  &SC_PEM,   // box strings (minor pentatonic)
+  &SC_MAY,   // harps and zithers (major)
 };
 
 // Scales offered with the button held + POT3 (selection 1..8; 0 is the sound's own).
@@ -354,17 +335,21 @@ static void play_note(bool in1, bool in2) {
   delayMicroseconds(800);  // let a CV that changes with the trigger settle
   if (in1 && g_in2Pending && (int32_t)(g_in2RiseUs - (trigUs - TOGETHER_US)) >= 0) in2 = true;
   if (in2) g_in2Pending = false;
-  float vel = strength(readNorm(A0));
+  // POT1: strike strength; in the sounds that move along an axis (lamellophones) it is the
+  // position on that axis and the strike stays at the reference strength
+  float p1 = readNorm(A0);
+  bool axis = esp::hasAxis(esp::SOUNDS[g_instr].a);
+  float vel = axis ? 1.0f : strength(p1);
   float midi = NOTE_BOTTOM + readA2Counts() * CV_OCTAVES * 12.0f / 4095.0f;
   float freq;
-  uint8_t sel = g_scaleSel[g_instr];
+  uint8_t sel = g_scaleSel[esp::SOUNDS[g_instr].a];
   if (sel == SEL_CHROMATIC) freq = 440.0f * powf(2.0f, (roundf(midi) - 69.0f) / 12.0f);
   else if (sel == SEL_FREE) freq = 440.0f * powf(2.0f, (midi - 69.0f) / 12.0f);
   else freq = quantise(midi, g_instr, sel, g_tonic);
-  int a = in1 ? prepare_note(freq, vel, false) : -1;
+  int a = in1 ? prepare_note(freq, vel, false, p1) : -1;
   // pairs: IN2 changes instrument, no extra strength; single sounds: +0.6
   bool pair = esp::SOUNDS[g_instr].b != esp::NO_ENGINE;
-  int b = in2 ? prepare_note(freq, pair ? vel : fminf(2.0f, vel + 0.6f), true) : -1;
+  int b = in2 ? prepare_note(freq, pair ? vel : fminf(2.0f, vel + 0.6f), true, p1) : -1;
   if (a >= 0 && b >= 0) voices[b].wait += (int)(FS * strumMs(g_instr) / 1000.0f);
   release_notes(a, b);
 }
@@ -392,7 +377,7 @@ static void load_settings() {
   if (s < esp::NUM_SOUNDS) g_instr = s;
   uint8_t t = EEPROM.read(EE_TONIC);
   if (t < 12) g_tonic = t;
-  for (int i = 0; i < esp::NUM_SOUNDS; i++) {
+  for (int i = 0; i < esp::NUM_ENGINES; i++) {
     uint8_t v = EEPROM.read(EE_SEL + i);  // an unwritten byte (0xFF) falls back to the sound's own scale
     if (v < SEL_COUNT) g_scaleSel[i] = v;
   }
@@ -404,7 +389,7 @@ static void save_settings_if_idle() {
   EEPROM.write(0, EE_MAGIC);
   EEPROM.write(1, g_instr);
   EEPROM.write(EE_TONIC, g_tonic);
-  for (int i = 0; i < esp::NUM_SOUNDS; i++) EEPROM.write(EE_SEL + i, g_scaleSel[i]);
+  for (int i = 0; i < esp::NUM_ENGINES; i++) EEPROM.write(EE_SEL + i, g_scaleSel[i]);
   EEPROM.commit();
   g_dirty = false;
 }
@@ -492,7 +477,7 @@ static void handle_button() {
     int z = zone_of(counts, SEL_COUNT, g_zone);
     if (z != g_zone) {
       g_zone = z;
-      g_scaleSel[g_instr] = (uint8_t)z;
+      g_scaleSel[esp::SOUNDS[g_instr].a] = (uint8_t)z;
       g_dirty = true; g_changedMs = now;
       start_audition((uint8_t)z);
     }
@@ -502,7 +487,7 @@ static void handle_button() {
       g_zone = z;
       g_tonic = (uint8_t)z;
       g_dirty = true; g_changedMs = now;
-      start_audition(g_scaleSel[g_instr]);
+      start_audition(g_scaleSel[esp::SOUNDS[g_instr].a]);
     }
   }
 }

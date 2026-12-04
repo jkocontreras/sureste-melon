@@ -43,23 +43,43 @@ enum Engine : uint8_t {
   HANDPAN = 0, HANDPAN_GU, GAMELAN, GAMBALI, BALAFON, LIKEMBE, SANZA, MBIRA,
   RONROCO, CHARANGO, KORA, KOTO, GUITARRON, DIABLITOS, PIZZ, SANTUR,
   METAL, MADERA, MARIMBA_OAX, CUENCOS,  // modales tipo Rings y cuencos (2026-11-21)
+  LAMELO,  // lamelófonos: sanza -> likembé -> mbira según la posición de P1 (2026-12-04)
+  GAMELAN_FAM,  // gamelán -> campanas de Bali -> cuencos según la posición de P1 (2026-12-04)
+  HANDPAN_FAM,  // handpan -> handpan con gu según la posición de P1 (2026-12-04)
+  BARRAS,  // barras: madera -> marimba de Oaxaca -> balafón -> metal según la posición de P1 (2026-12-04)
+  CUERDAS,  // cuerdas de caja: ronroco -> charango -> guitarrón según la posición de P1 (2026-12-04)
+  ARPAS,  // arpas y cítaras: kora -> koto -> santur según la posición de P1 (2026-12-04)
   NUM_ENGINES, NO_ENGINE = 0xFF
 };
 
 static const char* const ENGINE_NAMES[NUM_ENGINES] = {
   "handpan", "handpan_gu", "gamelan", "gambali", "balafon", "likembe", "sanza", "mbira",
   "ronroco", "charango", "kora", "koto", "guitarron", "diablitos", "pizz", "santur",
-  "metal", "madera", "marimba_oaxaca", "cuencos"};
+  "metal", "madera", "marimba_oaxaca", "cuencos", "lamelo", "gamelan_fam", "handpan_fam", "barras", "cuerdas", "arpas"};
 
 // What the button steps through. In a pair, accented notes play b.
+// Only sounds that are already built as a family (P1 moves the timbre along an axis) are listed.
+// Families still to build (their engines stay in this file and in the git history):
+//   handpan > handpan + gu | gamelan > Bali bells > metal > bowls | madera > Oaxaca marimba > balafon
+//   ronroco > charango > guitarron | kora > koto > santur
+// LAMELO: sanza -> likembé -> mbira, GAMELAN_FAM: gamelan -> Bali bells -> bowls, HANDPAN_FAM: handpan -> handpan + gu,
+// BARRAS: wood bar -> Oaxaca marimba -> balafon -> brass bar, CUERDAS: ronroco -> charango -> guitarron,
+// ARPAS: kora -> koto -> santur (all done, 2026-12-04). The pizzicato was left out.
 struct Sound { uint8_t a, b; };
-static const Sound SOUNDS[] = {
-  {HANDPAN, HANDPAN_GU}, {GAMELAN, GAMBALI}, {BALAFON, NO_ENGINE}, {LIKEMBE, NO_ENGINE},
-  {SANZA, NO_ENGINE},    {MBIRA, NO_ENGINE}, {RONROCO, CHARANGO}, {KORA, NO_ENGINE},
-  {KOTO, NO_ENGINE},     {GUITARRON, DIABLITOS}, {PIZZ, NO_ENGINE}, {SANTUR, NO_ENGINE},
-  {METAL, NO_ENGINE},    {MADERA, NO_ENGINE},    {MARIMBA_OAX, NO_ENGINE}, {CUENCOS, NO_ENGINE}};
+static const Sound SOUNDS[] = {{LAMELO, NO_ENGINE}, {GAMELAN_FAM, NO_ENGINE}, {HANDPAN_FAM, NO_ENGINE}, {BARRAS, NO_ENGINE}, {CUERDAS, NO_ENGINE}, {ARPAS, NO_ENGINE}};
 static const int NUM_SOUNDS = sizeof(SOUNDS) / sizeof(SOUNDS[0]);
 
+// Sounds whose POT1 is a position on an axis (the strike stays at the reference strength).
+static inline bool hasAxis(uint8_t e) { return e == LAMELO || e == GAMELAN_FAM || e == HANDPAN_FAM || e == BARRAS || e == CUERDAS || e == ARPAS; }
+// The three engines of a family whose gain tables are blended along the axis (log2); false for the others.
+static inline bool famTriple(uint8_t e, uint8_t* t) {
+  switch (e) {
+    case LAMELO:  t[0] = SANZA;    t[1] = LIKEMBE; t[2] = MBIRA;    return true;
+    case CUERDAS: t[0] = RONROCO;  t[1] = CHARANGO; t[2] = GUITARRON; return true;
+    case ARPAS:   t[0] = KORA;     t[1] = KOTO;    t[2] = SANTUR;   return true;
+    default: return false;
+  }
+}
 static inline float clampf(float x, float lo, float hi) { return x < lo ? lo : (x > hi ? hi : x); }
 static inline float hpmCurve(float t, float c, float mx) { return t <= 0.5f ? c * t * 2.0f : c + (mx - c) * (t - 0.5f) * 2.0f; }
 static inline float hpmBrillo(float t) { return hpmCurve(t, 0.70f, 2.40f); }
@@ -68,7 +88,7 @@ static inline float hash01(double s) { double v = sin(s) * 43758.5453; return (f
 
 
 // Engines whose bank render normalises before a level-dependent stage.
-static inline bool usesN1(uint8_t e) { return e == BALAFON || e == LIKEMBE || e == SANZA || e == MBIRA; }
+static inline bool usesN1(uint8_t e) { return e == BALAFON || e == LIKEMBE || e == SANZA || e == MBIRA || e == LAMELO; }
 // Engines whose final gain only pulls the level down (bank applyBuzz).
 static inline bool finalIfOver(uint8_t e) { return e == BALAFON || e == LIKEMBE || e == SANZA; }
 
@@ -294,7 +314,7 @@ struct Sub {
   float* mem;
   int memLeft;
 
-  Peak peaks[6];
+  Peak peaks[8];
   int nPeaks;
   bool hasMellow;
   float mz, mFc0, mFc1, mE, mDecay16, mA;
@@ -316,13 +336,17 @@ struct Sub {
   // ── banco de filtros tipo Rings (Mutable Instruments, Emilie Gillet, MIT; rings/dsp/resonator.cc) ──
   // Metal, Madera y Marimba de Oaxaca. Mismo cálculo que el prototipo en JavaScript (tools/instrumento-overlay.html, fabricaRings).
   static const int RMAX = 24;
-  int nRings;
+  int nRings, rCap;  // rCap: most resonators one note may use (the bars family lowers it to save CPU)
   float rPf[RMAX], rQ[RMAX], rG[RMAX], rR[RMAX], rH[RMAX], rA[RMAX], rS1[RMAX], rS2[RMAX];
   float exG, exR, exH, exS1, exS2, exImp, malLp, malAmp, malA;
   // membrana del resonador (marimba de Oaxaca): ruido por la envolvente de la tecla, dos resonadores a 2,1 y 3,4 kHz
   bool hasMemb; float mB1, mB2, mD1, mD2, mP1, mP2, mQ1, mQ2, mTh, mCant;
 
   // engine-specific
+  float morph;   // position of P1 on the axis of the family sounds (0..1)
+  float atkC, atkA;  // generic attack noise of the string families: low-pass coefficient and level
+  float famGain; // BARRAS: level equalisation along the axis
+  float lateW;   // weight of the sanza's finger "tuc" and thump (late())
   float tA, tB, bod, reg, lp;
   int trN;  // transient length
   Reso tok;
@@ -515,6 +539,328 @@ struct Sub {
     trN = (int)lrintf(sr * 0.030f);
     lp = 0.0f;
     hasBuzz = true; buzz.init(sr, accent ? 0.6f : 0.15f, BUZZ_MIR, accent ? BUZZ_BOOST : 1.0f);  // accent: the membrane wakes up
+    lateW = 1.0f;
+  }
+  // ── String families: ronroco > charango > guitarron (CUERDAS) and kora > koto > santur (ARPAS) ──
+  // Each instrument is described as a patch: its strings (up to 8), the gains of the body filters of the
+  // family, the mellow low-pass, the pitch glide / bend and the attack noise. The patch of every point
+  // is built with the formulas of setupRonroco, setupGuitarron, setupKora, setupKoto and setupSantur,
+  // and the two neighbouring patches of the axis are interpolated field by field. A string that is not
+  // there at one point comes in with its gain from zero. The charango point plays at the note's pitch
+  // (in the pairs it was an octave above).
+  struct StrSlot { float ratio, pos, bright, t60, g, det, noise, delay; bool bypass; };
+  struct StrPatch {
+    StrSlot s[8];
+    float pkDb[8];
+    float mel0, mel1, melTau;        // mellow cut-offs (Hz) and time constant; 16 kHz = open
+    float glide, glideTau, bend, bendT, bendW;
+    float atkC, atkA, atkMs, onsetMs;
+  };
+  static void patchInit(StrPatch& P) {
+    for (int k = 0; k < 8; k++) P.s[k] = {1.0f, 0.2f, 0.5f, 1.0f, 0.0f, 0.0f, 0.3f, 0.0f, false};
+    for (int k = 0; k < 8; k++) P.pkDb[k] = 0.0f;
+    P.mel0 = P.mel1 = 16000.0f; P.melTau = 0.05f;
+    P.glide = 0.0f; P.glideTau = 0.05f; P.bend = 0.0f; P.bendT = 0.18f; P.bendW = 0.12f;
+    P.atkC = 0.5f; P.atkA = 0.0f; P.atkMs = 2.0f; P.onsetMs = 0.0f;
+  }
+  // body filters of each family: frequency (negative = times the note), Q
+  static const float* famPeakF(int fam) {
+    static const float F[2][8] = {{250.0f, 430.0f, 1100.0f, 3400.0f, -1.0f, 0, 0, 0},
+                                  {170.0f, 330.0f, 1800.0f, 2800.0f, 893.0f, 1550.0f, -2.0f, 0}};
+    return F[fam];
+  }
+  static const float* famPeakQ(int fam) {
+    static const float Q[2][8] = {{1.2f, 1.5f, 1.0f, 0.7f, 1.0f, 1.0f, 1.0f, 1.0f},
+                                  {1.0f, 0.9f, 1.3f, 1.1f, 1.4f, 0.9f, 1.2f, 1.0f}};
+    return Q[fam];
+  }
+  void fillRonroco(StrPatch& P, float a, float b, float c) {
+    patchInit(P);
+    float bright = 0.36f + a * 0.48f + 0.10f + (vel - 1.0f) * 0.30f;
+    float pos = 0.34f - a * 0.06f;
+    float oct = (0.50f + b * 0.58f) * (0.7f + 0.3f * vel);
+    float nz = ksNoise();
+    float t60 = fmaxf(0.4f, fminf(NOTE_SEC * 0.95f, 4.2f * powf(300.0f / freq, 0.35f))) * ksT60();
+    float bc = 1200.0f * log2f((freq + 0.5f + c * 1.0f) / freq);
+    P.s[0] = {1.0f, pos,        bright,                      t60 * 0.92f, 0.42f,                  -bc / 2, 0.13f * nz, 0.0f, false};
+    P.s[1] = {1.0f, pos + 0.09f, bright * 0.9f,              t60 * 1.22f, 0.34f,                   bc / 2, 0.16f * nz, 1.5f, false};
+    P.s[2] = {2.0f, pos,        fminf(1.0f, bright * 0.95f), t60 * 0.85f, 0.55f * oct,             bc * 0.5f, 0.12f * nz, 0.0f, false};
+    P.s[3] = {1.0f, pos * 0.5f, fminf(1.0f, bright * 1.4f),  t60 * 0.9f,  0.010f + a * 0.008f,     0.0f,   0.10f * nz, 0.0f, false};
+    P.pkDb[0] = 3.0f; P.pkDb[1] = 2.1f; P.pkDb[2] = -0.6f; P.pkDb[3] = 3.8f;
+    float nylFc = clampf(freq * 12.0f, 4200.0f, 7500.0f);
+    P.mel0 = nylFc * 1.2f; P.mel1 = nylFc; P.melTau = 0.06f;
+    P.onsetMs = 15.0f;
+  }
+  void fillGuitarron(StrPatch& P) {
+    patchInit(P);
+    const float a = 0.5f, b = 0.5f;
+    float reg_ = clampf((freq - 90.0f) / 240.0f, 0.0f, 1.0f);
+    float bright = fminf(1.0f, 0.62f + reg_ * 0.22f + a * 0.14f + vel * 0.04f) + ksBright();
+    const float pos = 0.15f;
+    float t60 = NOTE_SEC * 0.9f * ksT60(), nz = ksNoise();
+    float uNoise = (0.32f + reg_ * 0.23f) * nz;
+    static const float uni[4][2] = {{-7, 1.20f}, {-2, 0.86f}, {3, 1.12f}, {8, 0.84f}};
+    static const int ui[4] = {0, 1, 3, 4};   // slots of the four unisons
+    for (int k = 0; k < 4; k++)
+      P.s[ui[k]] = {1.0f, pos, bright, t60 * uni[k][1], 0.22f, uni[k][0], uNoise, k * 3.5f + rng.uni() * 2.0f, false};
+    static const float oc[3][2] = {{-5, 1.15f}, {4, 0.88f}, {-1, 1.05f}};
+    static const int oi[3] = {2, 5, 6};      // slots of the three octave strings
+    for (int k = 0; k < 3; k++)
+      P.s[oi[k]] = {2.0f, pos, fminf(1.0f, bright * 0.97f), t60 * 0.9f * oc[k][1], 0.20f + b * 0.08f, oc[k][0], 0.55f * nz,
+                    13.0f + k * 3.5f + rng.uni() * 2.0f, false};
+    P.s[7] = {3.0f, pos, bright, t60 * 0.85f, 0.09f, 3.0f, 0.55f * nz, 24.0f + rng.uni() * 2.0f, false};
+    P.glide = 7.0f + vel * 8.0f; P.glideTau = 0.05f;
+    P.atkC = 0.5f; P.atkA = 0.10f * (1.2f - reg_ * 0.5f) * (0.5f + vel * 0.5f); P.atkMs = 2.0f;
+    P.pkDb[4] = -(6.0f + reg_ * 7.0f);       // notch at the fundamental
+    float fcWarm = clampf(freq * 9.0f, 680.0f, 6500.0f);
+    P.mel0 = fcWarm * 1.35f; P.mel1 = fcWarm; P.melTau = 0.05f;
+  }
+  void fillKora(StrPatch& P) {
+    patchInit(P);
+    const float a = 0.55f, b = 0.5f;
+    float bright = fminf(1.0f, 0.30f + a * 0.32f + vel * 0.10f) + ksBright();
+    float t60 = fmaxf(0.5f, fminf(NOTE_SEC * 0.95f, 3.2f * powf(280.0f / freq, 0.3f))) * ksT60();
+    float bc = 1200.0f * log2f((freq + 0.5f) / freq), nz = ksNoise();
+    P.s[0] = {1.0f, 0.11f, bright,         t60 * 0.92f, 0.50f, -bc / 2, 0.22f * nz, 0.0f, false};
+    P.s[1] = {1.0f, 0.11f, bright * 0.97f, t60 * 1.22f, 0.34f,  bc / 2, 0.22f * nz, 0.0f, false};
+    P.glide = 14.0f + vel * 16.0f; P.glideTau = 0.07f;
+    float body = 0.5f + b * 0.5f;
+    P.pkDb[0] = 4.5f * body; P.pkDb[1] = 2.5f * body; P.pkDb[2] = -14.0f; P.pkDb[3] = 7.0f;
+    float nylFc = clampf(freq * 11.0f, 3200.0f, 7000.0f);
+    P.mel0 = nylFc * 1.25f; P.mel1 = nylFc; P.melTau = 0.06f;
+  }
+  void fillKoto(StrPatch& P) {
+    patchInit(P);
+    const float a = 0.55f, b = 0.5f, c = 0.25f;
+    float bright = fminf(1.0f, 0.28f + a * 0.35f + vel * 0.12f) + ksBright();
+    float t60 = NOTE_SEC * 0.85f * ksT60();
+    float bc = 1200.0f * log2f((freq + 0.6f) / freq), nz = ksNoise();
+    P.s[0] = {1.0f, 0.185f, bright,         t60 * 0.92f, 0.50f, -bc / 2, 0.35f * nz, 0.0f, false};
+    P.s[1] = {1.0f, 0.185f, bright * 0.97f, t60 * 1.18f, 0.34f,  bc / 2, 0.35f * nz, 0.0f, false};
+    if (accent) { P.glide = 10.0f + vel * 10.0f; P.glideTau = 0.055f; P.bend = 100.0f; P.bendT = 0.08f; P.bendW = 0.05f; }  // oshide
+    else        { P.glide = 10.0f + vel * 10.0f; P.glideTau = 0.055f; P.bend = c * 80.0f; }
+    P.atkC = 0.9f; P.atkA = 0.05f * (0.3f + vel * 0.7f); P.atkMs = 2.0f;
+    P.pkDb[4] = -16.0f; P.pkDb[5] = 7.0f + b * 5.0f;
+    P.onsetMs = 5.0f;
+  }
+  void fillSantur(StrPatch& P) {
+    patchInit(P);
+    const float a = 0.5f, b = 0.45f, c = 0.5f;
+    float bright = fminf(1.0f, 0.80f + a * 0.16f + vel * 0.04f) + ksBright();
+    float det = 1.2f + b * 4.0f;
+    float t60 = NOTE_SEC * 0.9f * ksT60(), nz = ksNoise();
+    static const float spread[4] = {-1.5f, -0.5f, 0.6f, 1.4f};
+    for (int k = 0; k < 4; k++)
+      P.s[k] = {1.0f, 0.18f + k * 0.008f, fminf(1.0f, bright * (1.0f - k * 0.015f)), t60 * (1.0f - k * 0.01f), 0.28f, spread[k] * det, 0.75f * nz, 0.0f, false};
+    P.s[4] = {1.5f, 0.2f, bright * 0.7f, t60 * 1.1f, 0.09f * c, 0.0f, 0.5f, 0.0f, true};   // sympathetic halo, added after the body filters
+    P.s[5] = {2.0f, 0.2f, bright * 0.7f, t60 * 1.1f, 0.06f * c, 0.0f, 0.5f, 0.0f, true};
+    P.atkC = 1.0f; P.atkA = 0.10f * (0.5f + vel * 0.5f); P.atkMs = 1.2f;
+    P.pkDb[6] = 11.0f;
+  }
+  void fillPatch(int which, StrPatch& P) {
+    switch (which) {
+      case 0: fillRonroco(P, 0.35f, 0.6f, 0.4f); break;
+      case 1: fillRonroco(P, 0.95f, 0.65f, 0.4f); break;
+      case 2: fillGuitarron(P); break;
+      case 3: fillKora(P); break;
+      case 4: fillKoto(P); break;
+      default: fillSantur(P); break;
+    }
+  }
+  static StrSlot lerpSlot(const StrSlot& A, const StrSlot& B, float x) {
+    auto L = [](float a, float b, float t) { return a + (b - a) * t; };
+    if (A.g <= 1e-6f) { StrSlot o = B; o.g = B.g * x; return o; }
+    if (B.g <= 1e-6f) { StrSlot o = A; o.g = A.g * (1.0f - x); return o; }
+    StrSlot o;
+    o.ratio = L(A.ratio, B.ratio, x); o.pos = L(A.pos, B.pos, x); o.bright = L(A.bright, B.bright, x);
+    o.t60 = L(A.t60, B.t60, x); o.g = L(A.g, B.g, x); o.det = L(A.det, B.det, x); o.noise = L(A.noise, B.noise, x);
+    o.delay = L(A.delay, B.delay, x); o.bypass = x < 0.5f ? A.bypass : B.bypass;
+    return o;
+  }
+  void setupStrFam(int pa, int pb, int pc) {
+    float m = clampf(morph, 0.0f, 1.0f);
+    float x = m <= 0.5f ? m * 2.0f : (m - 0.5f) * 2.0f;
+    StrPatch A, B;
+    fillPatch(m <= 0.5f ? pa : pb, A);
+    fillPatch(m <= 0.5f ? pb : pc, B);
+    auto L = [](float a, float b, float t) { return a + (b - a) * t; };
+    int fam = pa == 0 ? 0 : 1;
+    for (int k = 0; k < 8; k++) {
+      StrSlot sl = lerpSlot(A.s[k], B.s[k], x);
+      if (sl.g < 0.003f) continue;
+      KsString* h = addString(freq * sl.ratio, sl.pos, sl.bright, sl.t60, sl.g, sl.det, sl.noise, sl.delay);
+      if (h) h->bypass = sl.bypass;
+    }
+    const float* pf = famPeakF(fam); const float* pq = famPeakQ(fam);
+    for (int k = 0; k < 8; k++) {
+      float db = L(A.pkDb[k], B.pkDb[k], x);
+      if (fabsf(db) < 0.05f || pf[k] == 0.0f) continue;
+      float fc = pf[k] < 0.0f ? -pf[k] * freq : pf[k];
+      if (fc < sr * 0.45f) peaks[nPeaks++].set(sr, fc, pq[k], db);
+    }
+    float m0 = L(A.mel0, B.mel0, x), m1 = L(A.mel1, B.mel1, x);
+    if (m0 < 15999.0f || m1 < 15999.0f) setMellow(m0, m1, L(A.melTau, B.melTau, x));
+    setWarp(L(A.glide, B.glide, x), L(A.glideTau, B.glideTau, x), L(A.bend, B.bend, x), L(A.bendT, B.bendT, x), L(A.bendW, B.bendW, x));
+    atkC = L(A.atkC, B.atkC, x); atkA = L(A.atkA, B.atkA, x);
+    if (atkA > 0.0f) { trN = (int)lrintf(sr * L(A.atkMs, B.atkMs, x) * 0.001f); if (trN < 8) trN = 8; lp = 0.0f; }
+    onsetN = (int)lrintf(sr * L(A.onsetMs, B.onsetMs, x) * 0.001f);
+    // level along the axis: the same loudness (rms of the first 0.2 s at C4) at the three points
+    static const float GP[2][3] = {{1.00f, 1.00f, 1.40f}, {0.60f, 0.95f, 1.25f}};
+    const float* gp = GP[fam];
+    famGain = m <= 0.5f ? L(gp[0], gp[1], x) : L(gp[1], gp[2], x);
+  }
+  // Bars family on one axis (P1 = m), four points of the Rings bank: 0 wood bar, 1/3 Oaxaca marimba,
+  // 2/3 balafon, 1 brass bar. The eight parameters of setupRings are interpolated, so the cost is that of
+  // one voice. The balafon point is a fit to the bank's balafon (free-bar ratios 2.76 / 5.40 / 8.93 are
+  // structure 0.775, with gourd resonator and a membrane a little stronger than the marimba's), not the same engine; the brass bar
+  // is limited to 16 resonators (it needed 24 at the lowest notes).
+  void setupBarras() {
+    static const float PT[4][8] = {  // structure, brightness, position, release, resonator, its T60, mallet, membrane
+      {0.91f,  0.40f, 0.22f, 0.75f, 0.0f, 1.0f, 0.50f, 0.0f},   // wood bar
+      {0.91f,  0.42f, 0.20f, 1.00f, 0.6f, 1.6f, 0.35f, 0.8f},   // Oaxaca marimba
+      {0.775f, 0.40f, 0.30f, 3.50f, 0.6f, 1.6f, 0.30f, 0.9f},   // balafon (fit; a stronger membrane lifts the peak far over the normalised one)
+      {0.78f,  0.45f, 0.12f, 2.50f, 0.0f, 1.0f, 0.00f, 0.0f}};  // brass bar
+    float m = clampf(morph, 0.0f, 1.0f);
+    float seg = m * 3.0f;
+    int i = (int)seg; if (i > 2) i = 2;
+    float x = seg - (float)i;
+    float p[8];
+    for (int k = 0; k < 8; k++) p[k] = PT[i][k] + (PT[i + 1][k] - PT[i][k]) * x;
+    rCap = 16;
+    setupRings(p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
+    // level along the axis: the same loudness (rms of the first 0.2 s at C4) at the four points
+    static const float GP[4] = {1.00f, 1.34f, 1.07f, 0.73f};
+    famGain = GP[i] + (GP[i + 1] - GP[i]) * x;
+  }
+  // Handpan family on one axis (P1 = m): 0 handpan, 1 handpan with gu. Every quantity of setupHandpan and
+  // setupHandpanGu is interpolated: the overtones' detune and decay, the beating twins, the gu cavity
+  // (60 Hz), the nine sympathetic pads and the "tok" of the dome come in with m.
+  void setupHandpanFam() {
+    float m = clampf(morph, 0.0f, 1.0f);
+    auto L = [](float a, float b, float x) { return a + (b - a) * x; };
+    float a = hpmBrillo(0.5f); a += (2.40f - a) * vel * 0.7f;
+    float parc = hpmParc(0.5f); parc += (3.60f - parc) * vel * 0.7f;
+    const float tC = 0.30f;
+    makeBurst(0.010f, 0.06f + a * 0.74f);
+    float jit = rng.bip() * 2.0f * m;  // whole-note jitter of the gu version, cents
+    auto det = [&](float c) { return powf(2.0f, (jit + c * m) / 1200.0f); };
+    addMode(freq * det(0),     1.0f,                 L(0.60f, 0.46f, m), FUND);
+    addMode(freq * 2.0f * det(-5),  0.30f + parc * 0.45f, L(0.90f, 0.70f, m), OVER);
+    addMode(freq * 3.0f * det(0),   0.12f + parc * 0.40f, L(0.60f, 0.90f, m), OVER);
+    addMode(freq * 4.0f * det(-15), parc * 0.18f,         L(0.35f, 0.80f, m), OVER);
+    addMode(freq * 5.9f * det(-15), parc * 0.10f,         L(0.20f, 0.24f, m), OVER);
+    addMode(60.0f * det(0), 0.35f * vel * vel * m, 0.20f, BODY);  // gu cavity
+    float dHz = 2.5f + tC * 4.0f;
+    addMode((freq + L(dHz, 6.0f, m)) * det(0),         tC * 0.70f,                          0.75f, FUND);
+    addMode((freq * 3.0f + L(dHz, 11.6f, m)) * det(0), (0.12f + parc * 0.4f) * tC * 0.8f,  0.75f, OVER);
+    // sympathetic pads of a D3 Kurd handpan, fixed pitches
+    static const float kurd[9] = {146.83f, 220.00f, 233.08f, 261.63f, 293.66f, 329.63f, 349.23f, 392.00f, 440.00f};
+    float symG = 0.06f * (0.5f + 0.5f * vel) * m;
+    for (int i = 0; i < 9; i++) addMode(kurd[i], symG, 0.65f, FUND);
+    // "tok" of the dome: noise burst through a 280 Hz resonator
+    if (m > 0.0f) {
+      tok.set(sr, 280.0f, expf(-PI_F * 280.0f / (5.0f * sr)));
+      tokNivel = 0.20f * (0.6f + 0.4f * vel) * m;
+      tokE = 1.0f; tokK = expf(-1.0f / (sr * 0.012f));
+      trN = (int)lrintf(sr * 0.04f);
+    }
+  }
+  // Gamelan family on one axis (P1 = m): 0 gamelan, 0.5 Bali bells, 1 singing bowls. The three are
+  // lists of modes (a fundamental and its beating twin, up to five overtones and the twins of the
+  // overtones), so every quantity of setupGamelan, setupGambali and setupCuencos is interpolated slot by
+  // slot and the cost is that of one voice with 11 modes.
+  void setupGamelanFam() {
+    float m = clampf(morph, 0.0f, 1.0f);
+    float t = fminf(1.0f, m * 2.0f), u = fmaxf(0.0f, m * 2.0f - 1.0f);
+    auto L = [](float a, float b, float x) { return a + (b - a) * x; };
+    auto P = [&](float g, float b, float c) { return m <= 0.5f ? L(g, b, t) : L(b, c, u); };  // value along the axis
+    float a = hpmBrillo(0.5f); a += (2.40f - a) * vel * 0.7f;
+    float parc = hpmParc(0.5f); parc += (3.60f - parc) * vel * 0.7f;
+    float j = (float)(sin((double)freq * 91.7) * 0.5 + 0.5);
+    float pj = 4.75f + j * 0.45f;
+    // bowls: their decay depends on the pitch (the bank's rel = 2.5 s at 220 Hz)
+    float t60c = clampf(2.5f * powf(220.0f / freq, 0.35f), 0.3f, 8.0f) / NOTE_SEC;
+    static const float RC[5] = {1.0f, 2.71f, 5.25f, 8.7f, 12.6f}, AC[5] = {1.0f, 0.55f, 0.3f, 0.16f, 0.08f};
+    static const float CC[5] = {1.0f, 0.5f, 0.28f, 0.16f, 0.1f};
+    const float split = 0.35f + 0.5f * 1.9f;                 // the bowls' beating spread
+    float dk[5];
+    for (int k = 0; k < 5; k++) dk[k] = split * powf(RC[k], 0.6f);
+    // fundamental and its twin
+    addMode(freq + P(0.0f, 0.0f, -0.5f * dk[0]), 1.0f, P(0.90f, 0.90f, 0.98f * t60c), FUND);
+    addMode(freq + P(4.0f, 6.5f, 0.5f * dk[0]),  0.5f, P(0.85f, 0.85f, 1.02f * t60c), FUND);
+    // overtones: gamelan, Bali bells, bowls
+    float ratio[4] = {P(2.756f, 2.6f + j * 0.2f, RC[1]), P(3.01f, pj, RC[2]), P(5.404f, pj + 0.14f, RC[3]), P(5.0f, 8.7f + j * 0.8f, RC[4])};
+    float ov[4]  = {P(0.10f + parc * 0.35f, 0.25f + parc * 0.30f, AC[1]), P(0.05f + parc * 0.15f, 0.10f + parc * 0.20f, AC[2]),
+                    P(0.04f + parc * 0.18f, 0.10f + parc * 0.20f, AC[3]), P(0.03f + parc * 0.08f, parc * 0.06f, AC[4])};
+    float tw[4]  = {P(0.5f * (0.10f + parc * 0.35f), 0.0f, 0.5f * AC[1]), P(0.0f, 0.0f, 0.5f * AC[2]),
+                    P(0.0f, 0.0f, 0.5f * AC[3]), P(0.0f, 0.0f, 0.5f * AC[4])};
+    float tOv[4] = {P(0.18f, 0.55f, 0.5f * t60c), P(0.30f, 0.40f, CC[2] * t60c), P(0.10f, 0.40f, CC[3] * t60c), P(0.12f, 0.25f, CC[4] * t60c)};
+    for (int k = 0; k < 4; k++) {
+      float fk = freq * ratio[k];
+      float dsh = 0.5f * dk[k + 1];
+      addMode(fk + P(0.0f, 0.0f, -dsh), ov[k], tOv[k], OVER);
+      addMode(fk + P(4.0f, 4.0f, dsh),  tw[k], tOv[k] * (m > 0.5f ? 1.04f : 1.0f), OVER);   // the bowls' twin rings 4 % longer
+    }
+    float r5 = 15.8f + j * 1.6f;                                  // the Bali bells' highest overtone
+    addMode(freq * r5, P(0.0f, parc * 0.04f, 0.0f), 0.25f, OVER);
+    makeBurst(P(0.006f, 0.002f, 0.003f), P(0.06f + a * 0.74f, 0.10f + a * 0.80f, 0.08f + 0.5f * 0.6f));
+  }
+  // Lamellophones on one axis (P1 = m): 0 sanza (bamboo tongues, wooden body, membrane buzz),
+  // 0.5 likembé (metal tongues, machine buzz), 1 mbira (likembé with saturation and the
+  // tins). Every quantity of setupSanza, setupLikembe and setupMbira is interpolated, so the
+  // cost is that of one voice.
+  void setupLamelo() {
+    float m = clampf(morph, 0.0f, 1.0f);
+    float t = fminf(1.0f, m * 2.0f);          // sanza -> likembé
+    float u = fmaxf(0.0f, m * 2.0f - 1.0f);   // likembé -> mbira
+    auto lerp = [](float a, float b, float x) { return a + (b - a) * x; };
+    float briL = hpmBrillo(0.5f); briL += (2.40f - briL) * vel * 0.7f;   // likembé
+    float parc = hpmParc(0.5f); parc += (3.60f - parc) * vel * 0.7f;
+    const float tf = fminf(0.95f, 1.0f / NOTE_SEC);                       // sanza
+    tA = 0.5f; tB = 0.5f; bod = 0.5f + tB * 0.7f;
+    float briS = 0.20f + tA * 0.30f + vel * 0.08f;
+    float beatHz = 0.3f + 0.3f * 0.9f;
+    float jd = (float)sin((double)freq * 53.3);
+    float f0 = freq * powf(2.0f, jd * 12.0f * (1.0f - t) / 1200.0f);     // the sanza's tongue detune fades out
+    float j = (float)(sin((double)freq * 127.1) * 0.5 + 0.5);
+    addMode(f0,                  1.0f,                                   lerp(tf, 0.95f, t),         FUND);
+    addMode(f0 + beatHz,         0.35f * (1.0f - t),                     lerp(tf * 0.9f, 0.95f, t),  FUND);
+    addMode(f0 * lerp(3.6f + j * 0.5f, 4.6f + j * 0.9f, t),
+            lerp(0.11f + bod * 0.06f, 0.08f + parc * 0.16f, t),          lerp(tf * 0.22f, 0.10f, t), OVER);
+    addMode(f0 * lerp(5.0f + j * 0.4f, 13.2f + j * 1.6f, t),
+            lerp(0.07f + bod * 0.04f, 0.03f + parc * 0.08f, t),          lerp(tf * 0.16f, 0.05f, t), OVER);
+    addMode(300.0f,                  0.20f * bod * (1.0f - t), 0.040f, BODY);   // the sanza's wooden box
+    addMode(500.0f,                  0.12f * bod * (1.0f - t), 0.030f, BODY);
+    addMode(150.0f + freq * 0.22f,   0.10f * t,                0.06f,  BODY);   // the likembé's box
+    makeBurst(lerp(0.004f, 0.003f, t), lerp(0.10f + briS * 0.35f, 0.10f + briL * 0.60f, t));
+    if (t < 1.0f) {
+      float c0 = clampf(f0 * 8.0f, 2200.0f, 4500.0f), c1 = clampf(f0 * 5.0f, 1400.0f, 2600.0f);
+      setMellow(c0 * powf(16000.0f / c0, t), c1 * powf(16000.0f / c1, t), 0.05f);  // bamboo is dull; opens to 16 kHz
+      peaks[nPeaks++].set(sr, 300.0f, 1.0f, 3.0f * bod * (1.0f - t));
+      trN = (int)lrintf(sr * 0.030f);
+      lateW = 1.0f - t;
+      lp = 0.0f;
+    }
+    BuzzCfg c;
+    c.th = lerp(BUZZ_MIR.th, BUZZ_MACH.th, t);       c.gain = lerp(BUZZ_MIR.gain, BUZZ_MACH.gain, t);
+    c.f1 = lerp(BUZZ_MIR.f1, BUZZ_MACH.f1, t);       c.r1 = lerp(BUZZ_MIR.r1, BUZZ_MACH.r1, t);
+    c.f2 = lerp(BUZZ_MIR.f2, BUZZ_MACH.f2, t);       c.r2 = lerp(BUZZ_MIR.r2, BUZZ_MACH.r2, t);
+    c.sparse = t > 0.5f;
+    if (u < 0.98f) {  // the mbira has no machine buzz: the tins take its place
+      hasBuzz = true;
+      buzz.init(sr, lerp(accent ? 0.6f : 0.15f, 0.5f, t) * (1.0f - u), c, accent ? lerp(BUZZ_BOOST, 1.0f, t) : 1.0f);
+    }
+    if (u > 0.02f) {                                  // mbira: saturation and the tins
+      const float tC = 0.55f;
+      satDrv = u * (1.35f + 0.5f * 0.5f); satNrm = tanhf(satDrv);
+      float rPres = hash01(freq * 0.7), rLen = hash01(freq * 1.31), rAmt = hash01(freq * 2.17);
+      latOn = accent || rPres > 1.0f - 0.68f * u;     // at u = 1: about two notes in three; accents always
+      latAmt = (1.5f + tC * 2.6f) * (0.55f + rAmt * 0.9f) * (accent ? 1.5f : 1.0f) * u;
+      latEa = 1.0f; latKa = expf(-1.0f / (0.008f * sr));
+      latEd = 1.0f; latKd = expf(-1.0f / (((0.16f + tC * 0.4f) * (0.5f + rLen * 1.5f)) * (accent ? 1.6f : 1.0f) * sr));
+      lat[0].set(sr, 3300.0f, 0.975f); lat[1].set(sr, 5600.0f, 0.975f); lat[2].set(sr, 7800.0f, 0.975f);
+      latAbove = false; latGate = 1.0f;
+    }
   }
   void setupRonroco(float f, float a, float b, float c) {
     float bright = 0.36f + a * 0.48f + 0.10f + (vel - 1.0f) * 0.30f;
@@ -719,7 +1065,7 @@ struct Sub {
       float pf = arm * est;
       if (pf >= 0.49f) break;
       float t60 = 6.91f * (1.0f / (PI_F * pf) + q / PI_F) / sr;
-      if ((i < 3 || t60 > 0.012f) && nRings < RMAX) {
+      if ((i < 3 || t60 > 0.012f) && nRings < rCap) {
         int k = nRings++;
         rPf[k] = pf; rQ[k] = q; rA[k] = 0.5f + 0.5f * cosf(2.0f * PI_F * pos * i);
         rS1[k] = rS2[k] = 0.0f; ringsCoef(k, 1.0f);
@@ -764,10 +1110,10 @@ struct Sub {
   }
 
   void start(float sampleRate, uint8_t engine, float f, float v, uint32_t seed, float* arena, int arenaLeft,
-             float gain1, float gain2, bool acc = false) {
-    sr = sampleRate; eng = engine; freq = f; vel = v; rng.s = seed; accent = acc;
+             float gain1, float gain2, bool acc = false, float morphPos = 0.5f) {
+    sr = sampleRate; eng = engine; freq = f; vel = v; rng.s = seed; accent = acc; morph = morphPos; lateW = 0.0f; famGain = 1.0f; atkA = 0.0f; atkC = 0.0f;
     n = ns = 0; nModes = nStr = nPeaks = 0; burstLen = 0; onsetN = 0; trN = 0;
-    hasMellow = hasWarp = hasBuzz = latOn = vibOn = false; nRings = 0; hasMemb = false;
+    hasMellow = hasWarp = hasBuzz = latOn = vibOn = false; nRings = 0; hasMemb = false; rCap = RMAX;
     satDrv = 0.0f; byp = 0.0f; lastA = 0.0f; lp = 0.0f;
     mem = arena; memLeft = arenaLeft;
     n1 = gain1; n2 = gain2;
@@ -791,6 +1137,12 @@ struct Sub {
       case MADERA:     setupRings(0.91f, 0.40f, 0.22f, 0.75f, 0.0f, 1.0f, 0.5f, 0.0f); break;
       case MARIMBA_OAX: setupRings(0.91f, 0.42f, 0.20f, 1.0f, 0.6f, 1.6f, 0.35f, 0.8f); break;
       case CUENCOS:    setupCuencos(); break;
+      case LAMELO:     setupLamelo(); break;
+      case GAMELAN_FAM: setupGamelanFam(); break;
+      case HANDPAN_FAM: setupHandpanFam(); break;
+      case BARRAS:     setupBarras(); break;
+      case CUERDAS:    setupStrFam(0, 1, 2); break;
+      case ARPAS:      setupStrFam(3, 4, 5); break;
       default:         setupSantur(); break;
     }
     if (hasWarp) {
@@ -852,12 +1204,16 @@ struct Sub {
   // transients added before n1 and the body filters
   ESP_FAST float attack() {
     if (n >= trN) return 0.0f;
+    if (atkA > 0.0f) {                                   // string families: the attack noise of the instrument at this point of the axis
+      lp += atkC * (rng.bip() - lp);
+      return lp * atkA * (1.0f - (float)n / trN);
+    }
     if (nRings && malAmp > 0.0f) {                       // golpe de mazo de la madera y la marimba
       malLp += malA * (rng.bip() - malLp);
       return malAmp * (0.8f / n2) * malLp * expf(-(float)n / (0.0018f * sr));
     }
     switch (eng) {
-      case HANDPAN_GU: {
+      case HANDPAN_GU: case HANDPAN_FAM: {
         float src = n < burstLen ? rng.bip() : 0.0f;
         float e = tokE;
         tokE *= tokK;
@@ -881,7 +1237,7 @@ struct Sub {
 
   // sanza: the finger's wooden "tuc" and the thump of the tongue base
   ESP_FAST float late() {
-    if (eng != SANZA || n >= trN) return 0.0f;
+    if (lateW <= 0.0f || n >= trN) return 0.0f;
     float s = 0.0f;
     int tucN = (int)(sr * 0.014f);
     if (n < tucN) {
@@ -891,7 +1247,7 @@ struct Sub {
     }
     float e2 = 1.0f - (float)n / trN;
     s += sinf(2.0f * PI_F * 165.0f * n / sr) * 0.22f * e2 * e2 * (0.6f + bod * 0.3f);
-    return s;
+    return s * lateW;
   }
 
   ESP_FAST float process() {
@@ -999,8 +1355,9 @@ struct Voice {
   float arena[ARENA];
 
   // accent: in a pair, play the second instrument (same strike and level)
+  // morph: position of P1 for the sounds that move along an axis (LAMELO), 0..1
   void noteOn(float sampleRate, uint8_t sound, float f, float v, bool accent, uint32_t seed, float decayMul,
-              const GainTable& tab) {
+              const GainTable& tab, float morph = 0.5f) {
     sr = sampleRate;
     const Sound& s = SOUNDS[sound];
     // organic: this strike's own strength, level and timing
@@ -1017,9 +1374,22 @@ struct Voice {
       if (engs[k] == NO_ENGINE || ws[k] < 0.01f) continue;
       float g1, g2;
       gainLookup(tab, engs[k], f, v, g1, g2);
+      float mu = 0.0f;  // LAMELO: weight of the mbira end
+      uint8_t tri[3];
+      if (famTriple(engs[k], tri)) {
+        // final gain: the tables of the three engines of the family blended along the axis (log2)
+        float a1, a2, b1, b2, c1, c2;
+        gainLookup(tab, tri[0], f, v, a1, a2);
+        gainLookup(tab, tri[1], engs[k] == CUERDAS ? f * 0.5f : f, v, b1, b2);  // the charango's table is for strings an octave above the note
+        gainLookup(tab, tri[2], f, v, c1, c2);
+        float mm = clampf(morph, 0.0f, 1.0f), tt = fminf(1.0f, mm * 2.0f);
+        mu = fmaxf(0.0f, mm * 2.0f - 1.0f);
+        g2 = mm <= 0.5f ? exp2f((1.0f - tt) * log2f(a2) + tt * log2f(b2)) : exp2f((1.0f - mu) * log2f(b2) + mu * log2f(c2));
+        if (engs[k] != LAMELO) mu = 0.0f;  // only the lamellophones re-measure the level with the tins
+      }
       Sub& u = sub[nSub];
       uint32_t sd = seed + 7919u * k;
-      u.start(sr, engs[k], f, v, sd, arena + used, ARENA - used, g1, g2, accent);
+      u.start(sr, engs[k], f, v, sd, arena + used, ARENA - used, g1, g2, accent, morph);
       if (u.nStr == 0) {
         // Modal engines: their level depends a lot on the random strike, so
         // the resonators of this very note (same seed) run for 25 ms to find
@@ -1035,15 +1405,22 @@ struct Voice {
         // pizzicato: the body's high-pass thins the low notes; lift them part way back
         if (engs[k] == PIZZ && f < 200.0f) g *= fminf(2.0f, powf(200.0f / f, 0.8f));
         if (usesN1(engs[k])) g1 = g; else g2 = g;
-        if (engs[k] == MBIRA) {
+        // bars family: the membrane adds to the peak after the measured stage (the peak grows ~x(1 + 0.75 * membrane)
+        // in the bars; in the bank everything is normalised to 0.8 with the membrane included)
+        if (engs[k] == BARRAS) g2 = g * u.famGain / (1.0f + 0.75f * (u.hasMemb ? u.mCant : 0.0f));
+        if (engs[k] == MBIRA || (engs[k] == LAMELO && mu > 0.0f)) {
           // the tins are drawn per note, so the final level is measured too
-          u.start(sr, engs[k], f, v, sd, arena + used, ARENA - used, g1, 1.0f, accent);
+          u.start(sr, engs[k], f, v, sd, arena + used, ARENA - used, g1, 1.0f, accent, morph);
           u.setDecay(decayMul);
           pk = 0.0f;
           for (int i = 0; i < len; i++) pk = fmaxf(pk, fabsf(u.process()));
-          g2 = 0.8f / fmaxf(pk, 1e-6f);
+          float gm = 0.8f / fmaxf(pk, 1e-6f);
+          float wm = fminf(1.0f, mu * 4.0f);  // LAMELO: the measured level takes over from the table as the tins come in
+          g2 = engs[k] == MBIRA ? gm : exp2f((1.0f - wm) * log2f(g2) + wm * log2f(gm));
         }
-        u.start(sr, engs[k], f, v, sd, arena + used, ARENA - used, g1, g2, accent);
+        u.start(sr, engs[k], f, v, sd, arena + used, ARENA - used, g1, g2, accent, morph);
+      } else {
+        u.n2 *= u.famGain;  // string families: level equalisation along the axis
       }
       for (int i = 0; i < u.nStr; i++) used += u.str[i].N;
       u.setDecay(decayMul);
