@@ -102,7 +102,7 @@
 <!-- 3 · Escalas -->
 <section>
   <h2>Escalas</h2>
-  <p>Cada familia tiene su escala de fábrica, con Do como base. Las notas que llegan por CV se ajustan a ella. Los números son cents sobre Do; entre paréntesis, la nota de piano más cercana y su desvío.</p>
+  <p>Cada familia tiene su escala de fábrica, con Do como base. Las notas que llegan por CV se ajustan a ella. Los números son cents sobre Do; entre paréntesis, la nota de piano más cercana y su desvío. Slendro y equiheptatónica tienen notas que no existen en el piano.</p>
   <table>
     <tr><th>Escala</th><th>Familia</th><th>Notas</th></tr>
     <tr><td class="k">Equi&shy;heptatónica</td><td class="w">1</td><td><span class="cents">0 171 343 514 686 857 1029</span><br>Do (Re −29) (Mi♭ +43) (Fa +14) (Sol −14) (La −43) (Si♭ +29)</td></tr>
@@ -112,20 +112,19 @@
     <tr><td class="k">Pentatónica menor</td><td class="w">5</td><td>Do Mi♭ Fa Sol Si♭</td></tr>
     <tr><td class="k">Mayor</td><td class="w">6</td><td>Do Re Mi Fa Sol La Si</td></tr>
   </table>
-  <p class="note">Slendro y equiheptatónica tienen notas que no existen en el piano.</p>
 
   <h2 style="margin-top:5mm">Elegir la escala</h2>
-  <p class="note" style="margin-top:0">Con el botón apretado, la posición de P3 elige una opción; al soltar queda guardada para esa familia. Cada cambio de opción hace sonar una subida corta de esa escala.</p>
+  <p class="note" style="margin-top:0">Con el botón apretado, la posición de P3 elige una opción; al soltar queda guardada para esa familia. El LED muestra el color de la opción mientras el botón sigue apretado.</p>
   <table class="tight">
-    <tr><th>P3, de izquierda a derecha</th><th>Opción</th></tr>
-    <tr><td class="k"><span class="num">1</span></td><td>Escala propia de la familia (de fábrica)</td></tr>
-    <tr><td class="k"><span class="num">2–9</span></td><td>Mayor, menor natural, pentatónica mayor, pentatónica menor, Hirajoshi, Shur, Slendro, equiheptatónica</td></tr>
-    <tr><td class="k"><span class="num">10</span></td><td>Cromática: las notas se ajustan a los semitonos.</td></tr>
-    <tr><td class="k"><span class="num">11</span></td><td>Libre: las notas siguen el CV sin ajuste, con cualquier altura intermedia. Sirve para deslizar la altura o para afinaciones propias.</td></tr>
+    <tr><th>P3, de izquierda a derecha</th><th>LED</th><th>Opción</th></tr>
+    <tr><td class="k"><span class="num">1</span></td><td class="w"><span class="sw" style="background:#FFFFFF"></span>blanco</td><td>Escala propia de la familia (de fábrica)</td></tr>
+    <tr><td class="k"><span class="num">2–9</span></td><td class="w"><span class="sw" style="background:#FF0000"></span>…<span class="sw" style="background:#3200FF"></span></td><td>Mayor, menor natural, pentatónica mayor, pentatónica menor, Hirajoshi, Shur, Slendro, equiheptatónica</td></tr>
+    <tr><td class="k"><span class="num">10</span></td><td class="w"><span class="sw" style="background:#CC00FF"></span></td><td>Cromática: las notas se ajustan a los semitonos.</td></tr>
+    <tr><td class="k"><span class="num">11</span></td><td class="w"><span class="sw" style="background:#FF0098"></span></td><td>Libre: las notas siguen el CV sin ajuste, con cualquier altura intermedia. Sirve para deslizar la altura o para afinaciones propias.</td></tr>
   </table>
   <p class="note">Con un CV conectado, su voltaje se suma a P3 y mueve la selección: conviene dejarlo quieto o desconectarlo.</p>
   <h2 style="margin-top:5mm">Elegir la tónica</h2>
-  <p class="note" style="margin-top:0">Doble click (menos de 300 ms entre pulsaciones), segunda pulsación apretada y girar P3: 12 tónicas, de Do a Si, para todo el módulo. Solo afecta a los modos de escala.</p>
+  <p class="note" style="margin-top:0">Doble click (menos de 300 ms entre pulsaciones), segunda pulsación apretada y girar P3: 12 tónicas, de Do a Si, para todo el módulo. El LED muestra un color más pálido para cada tónica: <span class="sw" style="background:#FF7272"></span><span class="sw" style="background:#FFB872"></span><span class="sw" style="background:#FFFF72"></span><span class="sw" style="background:#B8FF72"></span><span class="sw" style="background:#72FF72"></span><span class="sw" style="background:#72FFB8"></span><span class="sw" style="background:#72FFFF"></span><span class="sw" style="background:#72B8FF"></span><span class="sw" style="background:#7272FF"></span><span class="sw" style="background:#B872FF"></span><span class="sw" style="background:#FF72FF"></span><span class="sw" style="background:#FF72B8"></span> (Do a Si). Solo afecta a los modos de escala.</p>
 </section>
 
 <!-- 4 · Cómo suena cada golpe -->
@@ -180,8 +179,8 @@
     <tr><td class="k">Destello del color</td><td>En cada golpe. Después el brillo sigue el nivel de la salida, así que se apaga con la cola de las notas.</td></tr>
     <tr><td class="k">Blanco, 1 parpadeo</td><td>Se cambió de familia (siguiente o anterior).</td></tr>
     <tr><td class="k">Blanco suave</td><td>Botón apretado 2 s o más: al soltar, familia anterior.</td></tr>
-    <tr><td class="k">Blanco medio</td><td>Botón apretado con P3 en movimiento: eligiendo la escala.</td></tr>
-    <tr><td class="k"><span class="sw" style="background:#FF00FF"></span>Magenta</td><td>Doble click con la segunda pulsación apretada: eligiendo la tónica.</td></tr>
+    <tr><td class="k">Color de la opción</td><td>Botón apretado con P3 en movimiento: cada escala tiene su color (ver Elegir la escala).</td></tr>
+    <tr><td class="k">Color pálido</td><td>Doble click con la segunda pulsación apretada: cada tónica tiene su color.</td></tr>
   </table>
 
   <h2 style="margin-top:5mm">Cargar el firmware</h2>

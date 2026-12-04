@@ -317,32 +317,20 @@ static float quantise(float midi, uint8_t sound, uint8_t sel, uint8_t tonic) {
   return 65.406f * powf(2.0f, (oct * 1200.0f + best + (float)tonic * 100.0f) / 1200.0f);
 }
 
-// Short rising run that confirms a choice by ear (the LED of JKO's module is broken).
-// Up to 5 notes from C4 raised by the tonic, in the scale of the selection; chromatic
-// goes up in semitones and free in quarter tones.
-static const int AUD_MAX = 5;
-static float g_audCents[AUD_MAX];
-static uint8_t g_audN = 0, g_audI = 0;
-static uint32_t g_audAt = 0;
-
-static void start_audition(uint8_t sel) {
-  uint8_t n = 0;
-  if (sel == SEL_CHROMATIC) { for (; n < AUD_MAX; n++) g_audCents[n] = n * 100.0f; }
-  else if (sel == SEL_FREE) { for (; n < AUD_MAX; n++) g_audCents[n] = n * 50.0f; }
-  else {
-    const Scale& sc = sel == 0 ? *SOUND_SCALE[g_instr] : *SCALE_LIST[sel - 1];
-    for (; n < AUD_MAX && n < sc.n; n++) g_audCents[n] = sc.c[n];
-  }
-  g_audN = n; g_audI = 0; g_audAt = millis() + 60;
+// The LED confirms a choice: every option has its own colour while the button is held.
+// Scale: option 0 (the family's own) is white and options 1..10 go around the colour wheel.
+// Tonic: the 12 tonics go around the colour wheel, paler than the scales.
+static uint32_t hsv(float h, float sat) {
+  h = fmodf(h, 360.0f) / 60.0f;
+  int i = (int)h; float f = h - i;
+  float v = 1.0f, p = v * (1.0f - sat), q = v * (1.0f - sat * f), t = v * (1.0f - sat * (1.0f - f));
+  float r, g, b;
+  switch (i) { case 0: r = v; g = t; b = p; break; case 1: r = q; g = v; b = p; break; case 2: r = p; g = v; b = t; break;
+               case 3: r = p; g = q; b = v; break; case 4: r = t; g = p; b = v; break; default: r = v; g = p; b = q; }
+  return ((uint32_t)(r * 255) << 16) | ((uint32_t)(g * 255) << 8) | (uint32_t)(b * 255);
 }
-
-static void update_audition() {
-  if (g_audI >= g_audN || (int32_t)(millis() - g_audAt) < 0) return;
-  float f = 261.63f * powf(2.0f, (g_audCents[g_audI] + g_tonic * 100.0f) / 1200.0f);
-  start_note(f, 0.6f, false);
-  g_audI++;
-  g_audAt = millis() + 110;
-}
+static uint32_t scale_colour(uint8_t sel) { return sel == 0 ? 0xFFFFFF : hsv((sel - 1) * 36.0f, 1.0f); }
+static uint32_t tonic_colour(uint8_t tonic) { return hsv(tonic * 30.0f, 0.55f); }
 
 static void play_note(bool in1, bool in2) {
   uint32_t trigUs = micros();
@@ -495,7 +483,6 @@ static void handle_button() {
       g_zone = z;
       g_scaleSel[esp::SOUNDS[g_instr].a] = (uint8_t)z;
       g_dirty = true; g_changedMs = now;
-      start_audition((uint8_t)z);
     }
   } else if (g_btnMode == BM_TONIC) {
     int z = zone_of(counts, 12, g_zone);
@@ -503,7 +490,6 @@ static void handle_button() {
       g_zone = z;
       g_tonic = (uint8_t)z;
       g_dirty = true; g_changedMs = now;
-      start_audition(g_scaleSel[esp::SOUNDS[g_instr].a]);
     }
   }
 }
@@ -518,9 +504,9 @@ static void update_led() {
   if (g_btnDown && g_btnMode == BM_NONE && now - g_btnDownMs >= HOLD_PREV_MS) {
     c = 0xFFFFFF; lvl = 0.25f;  // releasing now goes to the previous sound
   } else if (g_btnDown && g_btnMode == BM_SCALE) {
-    c = 0xFFFFFF; lvl = 0.5f;   // choosing a scale
+    c = scale_colour(g_scaleSel[esp::SOUNDS[g_instr].a]); lvl = 0.8f;   // choosing a scale: colour of the option
   } else if (g_btnDown && g_btnMode == BM_TONIC) {
-    c = 0xFF00FF; lvl = 0.5f;   // choosing the tonic
+    c = tonic_colour(g_tonic); lvl = 0.8f;   // choosing the tonic: colour of the tonic
   }
   if (g_blinks) {
     uint32_t e = now - g_blinkStart;
@@ -612,7 +598,6 @@ void loop() {
   }
   update_decay();
   handle_button();
-  update_audition();
   update_led();
   save_settings_if_idle();
   if (Serial.available()) { int ch = Serial.read(); if (ch == 'b') bench(); else if (ch == 'B') benchSweep(); }

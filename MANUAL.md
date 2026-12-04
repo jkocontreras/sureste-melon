@@ -92,7 +92,7 @@ Cada instrumento tiene su escala, la misma que usa en Esporas. Las notas que lle
 
 ### Elegir la escala
 
-Con el botón apretado, se gira P3 y la posición del pote elige entre 11 opciones. Las notas que suenan en ese momento ya usan la opción elegida, y cada vez que P3 pasa a otra opción se oye una subida corta de esa escala. Al soltar el botón queda guardada para ese sonido. Cada sonido conserva su propia elección.
+Con el botón apretado, se gira P3 y la posición del pote elige entre 11 opciones. Las notas que suenan en ese momento ya usan la opción elegida, y el LED muestra el color de la opción elegida mientras el botón sigue apretado (blanco para la escala propia; las demás recorren la rueda de colores desde el rojo, en este orden: mayor rojo, menor naranja, pentatónica mayor amarillo verdoso, pentatónica menor verde, Hirajoshi verde agua, Shur cian, Slendro azul claro, equiheptatónica azul, cromática violeta, libre rosa). Al soltar el botón queda guardada para ese sonido. Cada sonido conserva su propia elección.
 
 | Posición de P3 (de izquierda a derecha) | Opción |
 |---|---|
@@ -112,7 +112,7 @@ La selección empieza cuando P3 se mueve un poco con el botón apretado. Una pul
 
 ### Elegir la tónica
 
-La tónica es la nota de partida de las escalas (Do, Do#, Re… hasta Si). Vale para todo el módulo. Se hace un doble click (dos pulsaciones con menos de 300 ms entre ellas), se deja apretada la segunda y se gira P3, que elige entre las 12 tónicas. Se oye una subida corta de la escala actual desde la tónica nueva. Si P3 no se mueve, la tónica queda como estaba. Solo afecta a los modos de escala: en cromática y libre no tiene efecto.
+La tónica es la nota de partida de las escalas (Do, Do#, Re… hasta Si). Vale para todo el módulo. Se hace un doble click (dos pulsaciones con menos de 300 ms entre ellas), se deja apretada la segunda y se gira P3, que elige entre las 12 tónicas. El LED muestra un color más pálido para cada tónica, recorriendo la rueda de colores de Do (rojo) a Si. Si P3 no se mueve, la tónica queda como estaba. Solo afecta a los modos de escala: en cromática y libre no tiene efecto.
 
 ## Cómo suena cada golpe
 
@@ -147,8 +147,8 @@ Para quien tiene el LED RGB del Melon conectado. Sin él, el módulo funciona ig
 | Destello del color | En cada golpe. Después el brillo sigue el nivel de la salida y se apaga con la cola de las notas. |
 | Blanco, 1 parpadeo | Se cambió de familia (siguiente o anterior). |
 | Blanco suave | Botón apretado 2 s o más: al soltar, familia anterior. |
-| Blanco medio | Botón apretado con P3 en movimiento: eligiendo la escala. |
-| Magenta | Doble click con la segunda pulsación apretada: eligiendo la tónica. |
+| Color de la opción | Botón apretado con P3 en movimiento: cada escala tiene su color. |
+| Color pálido | Doble click con la segunda pulsación apretada: cada tónica tiene su color. |
 
 ## Memoria
 
