@@ -70,7 +70,22 @@ static const uint MEL_IN1 = 7;
 // at the default 150 MHz / -Os the heaviest pairs leave little headroom.
 static const int IRQ_WRAP = (int)((double)F_CPU / 36621.09 + 0.5) - 1;
 static const float FS = (float)F_CPU / (IRQ_WRAP + 1);
+// Audio output stage. AUDIO_SYNC 1: the PWM carrier has the sample rate (wrap = IRQ_WRAP, about 12.4 bits instead of 10:
+// roughly 14 dB less quantisation noise), both slices start together with the audio one LEAD cycles ahead, and the
+// level is written at the very start of the interrupt (the sample computed in the previous one), so the output
+// timing does not depend on how long each interrupt takes. AUDIO_SYNC 0: the original stage (wrap 1023, free running).
+#ifndef AUDIO_SYNC
+#define AUDIO_SYNC 0   // set to 1 (or compile with -DAUDIO_SYNC=1) for the synchronised 12-bit stage once it is confirmed by ear
+#endif
+#if AUDIO_SYNC
+static const int PWM_WRAP = IRQ_WRAP;
+static const int AUDIO_LEAD = 300;
+#else
 static const int PWM_WRAP = 1023;
+#endif
+static const int AUDIO_MID = (PWM_WRAP + 1) / 2;
+static const float AUDIO_AMP = (float)AUDIO_MID * (430.0f / 512.0f);   // same output amplitude as always
+static volatile uint16_t g_outLevel = (uint16_t)AUDIO_MID;
 
 static const int MAX_PLAYING = 4;
 static const int POOL = 8;  // playing + fading + two being prepared
@@ -124,6 +139,9 @@ static float readNorm(uint8_t pin) {
 // ── audio, core 1 ────────────────────────────────────────────────────────────
 void __not_in_flash_func(audio_isr)() {
   pwm_clear_irq(sliceIRQ);
+#if AUDIO_SYNC
+  pwm_set_chan_level(sliceAudio, PWM_CHAN_B, g_outLevel);  // the previous sample, at a fixed time
+#endif
 
   // take notes that core 0 finished preparing; steal the oldest if full
   for (int i = 0; i < POOL; i++) {
@@ -165,7 +183,12 @@ void __not_in_flash_func(audio_isr)() {
 
   if (mix > 1.0f) mix = 1.0f;
   if (mix < -1.0f) mix = -1.0f;
-  pwm_set_chan_level(sliceAudio, PWM_CHAN_B, (uint16_t)(mix * 430.0f + 512.0f));
+  uint16_t lv = (uint16_t)(mix * AUDIO_AMP + (float)AUDIO_MID);
+#if AUDIO_SYNC
+  g_outLevel = lv;
+#else
+  pwm_set_chan_level(sliceAudio, PWM_CHAN_B, lv);
+#endif
 }
 
 static void setup_audio() {
@@ -173,8 +196,10 @@ static void setup_audio() {
   sliceAudio = pwm_gpio_to_slice_num(MEL_AUDIO);
   pwm_set_clkdiv(sliceAudio, 1.0f);
   pwm_set_wrap(sliceAudio, PWM_WRAP);
-  pwm_set_chan_level(sliceAudio, PWM_CHAN_B, PWM_WRAP / 2);
+  pwm_set_chan_level(sliceAudio, PWM_CHAN_B, AUDIO_MID);
+#if !AUDIO_SYNC
   pwm_set_enabled(sliceAudio, true);
+#endif
 
   gpio_set_function(MEL_IRQ, GPIO_FUNC_PWM);
   sliceIRQ = pwm_gpio_to_slice_num(MEL_IRQ);
@@ -186,7 +211,13 @@ static void setup_audio() {
   pwm_set_clkdiv(sliceIRQ, 1.0f);
   pwm_set_wrap(sliceIRQ, IRQ_WRAP);
   pwm_set_chan_level(sliceIRQ, PWM_CHAN_A, IRQ_WRAP / 2);
+#if AUDIO_SYNC
+  pwm_set_counter(sliceIRQ, 0);
+  pwm_set_counter(sliceAudio, AUDIO_LEAD);  // the audio period ends AUDIO_LEAD cycles before the interrupt
+  pwm_set_mask_enabled((1u << sliceAudio) | (1u << sliceIRQ));
+#else
   pwm_set_enabled(sliceIRQ, true);
+#endif
 }
 
 void setup1() {
