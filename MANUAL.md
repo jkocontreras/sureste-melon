@@ -164,3 +164,7 @@ El módulo recuerda la familia, la escala de cada familia y la tónica al apagar
 ## Créditos
 
 Sonidos del banco de Esporas, de Joaquín Contreras Soto. Módulo Melon de wgd modular, basado en el MOD2 de HAGIWO. La salida de audio parte del firmware String Mouth, de s0ca.
+
+## Licencia
+
+MIT, ver [LICENSE](LICENSE). Los créditos y licencias de terceros están en [NOTICE.md](NOTICE.md).

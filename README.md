@@ -169,6 +169,10 @@ A printable A5 manual is in [manual-a5.en.pdf](manual-a5.en.pdf) (Spanish: [manu
 
 The engines run in real time at 36,621 Hz on the second core: modal resonators, Karplus-Strong strings and a resonator bank for the bars. Four voices use between 25 % and 72 % of the audio budget, depending on the family. The sources of the sounds and their calibration tables are in `esporas_engine.h` and `esporas_gains.h`; `dev/calib.cpp` regenerates the gain table. Compile with the `rp2040:rp2040:seeed_xiao_rp2350:freq=200,opt=Optimize2` board of the Earle Philhower core. Sending `b` over the USB serial port prints the cost of each family, and `B` prints it along the whole travel of P1.
 
+## License
+
+MIT, see [LICENSE](LICENSE). Third-party credits and licenses are in [NOTICE.md](NOTICE.md).
+
 ## Author
 
 Sounds from the Esporas bank, by Joaquín Contreras Soto. Melon module by wgd modular, based on the MOD2 by HAGIWO. The audio output comes from the String Mouth firmware by s0ca. The resonator bank of the bars is based on Rings by Mutable Instruments (Emilie Gillet, MIT license).
