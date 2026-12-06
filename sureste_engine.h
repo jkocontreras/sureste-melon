@@ -1,10 +1,10 @@
-// Esporas engines for Melon: real-time ports of the percussive voices of the
-// Esporas sound bank (Esporas/banco-sonidos.html, by Joaquín Contreras Soto).
+// Sureste engines for Melon: real-time ports of the percussive voices of the
+// Sureste sound bank (Esporas/banco-sonidos.html, by Joaquín Contreras Soto).
 //
 // The bank renders every note offline into a 3.5 s buffer and normalises it to
 // a 0.8 peak. Here every voice runs sample by sample. The normalisation gains
 // come from a table measured offline with this same code (dev/calib.cpp writes
-// esporas_gains.h), indexed by engine, pitch and strike strength.
+// sureste_gains.h), indexed by engine, pitch and strike strength.
 //
 // With vel = 1 and decay = 1 an engine follows the bank's reference sound.
 // vel goes up to 2 (accent) and changes timbre as well as level: brighter excitation,
@@ -205,7 +205,7 @@ static const BuzzCfg BUZZ_NYEN = {0.08f, 8.0f, 4200.0f, 0.97f, 6800.0f, 0.97f, t
 static const BuzzCfg BUZZ_MIR  = {0.10f, 1.1f, 1900.0f, 0.90f, 3100.0f, 0.93f, false};
 static const BuzzCfg BUZZ_MACH = {0.14f, 1.4f, 3300.0f, 0.96f, 5200.0f, 0.97f, true};
 
-// Organic variation, the signature of Esporas: no two strikes are the same.
+// Organic variation, the signature of Sureste: no two strikes are the same.
 // Per note: strike strength (timbre) +-ORG_VEL, level 0..-ORG_LEVEL (0 to -2 dB),
 // overtone balance +-ORG_PARC (where the finger or mallet lands), pluck point
 // +-ORG_POS and nail noise +-ORG_NAIL on strings, and a start 0..ORG_TIME_MS late.

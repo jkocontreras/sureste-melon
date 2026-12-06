@@ -1,5 +1,5 @@
 /*
-ESPORAS — sounds of the Esporas sound bank for Melon / MOD2 (XIAO RP2350), redesigned as families
+SURESTE — sounds of the Sureste sound bank for Melon / MOD2 (XIAO RP2350), redesigned as families
 
 A sound is a family: POT1 moves the timbre along an axis inside it. Built so far:
  1 lamellophones: POT1 moves from sanza through likembe to mbira
@@ -7,13 +7,13 @@ A sound is a family: POT1 moves the timbre along an axis inside it. Built so far
  3 handpan family: POT1 moves from handpan to handpan with gu
  4 bars family: POT1 moves from wood bar through Oaxaca marimba and balafon to brass bar
  5 box strings: ronroco > charango > guitarron    6 harps and zithers: kora > koto > santur
-All six families are built (see esporas_engine.h and MANUAL.md).
+All six families are built (see sureste_engine.h and MANUAL.md).
 Up to four notes ring at once: a new trigger never cuts the tails.
 
 Hardware:
 POT3+CV  A2       Pitch, read at each trigger: CV 1V/oct, POT3 transposes
                   (C1 with POT3 fully left and no CV, about C1..B5). Three pitch modes: the
-                  scale of the sound (as in Esporas, root C), semitones
+                  scale of the sound (as in Sureste, root C), semitones
                   (chromatic) or free (not quantised).
 POT1     A0       Read at each trigger. Strike strength (centre = the bank's
                   reference strike; mostly timbre, the level moves ~3 dB), except in
@@ -43,7 +43,7 @@ Core 1 runs the audio interrupt (36,621 Hz). Core 0 reads the controls and
 prepares each new note before handing it over. Send 'b' over USB serial for
 a timing report of every sound.
 
-Engines: ports of the Esporas bank by Joaquín Contreras Soto.
+Engines: ports of the Sureste bank by Joaquín Contreras Soto.
 Audio output and control layout follow String Mouth by s0ca (CC0).
 CC0 1.0.
 */
@@ -55,9 +55,9 @@ CC0 1.0.
 #include "hardware/irq.h"
 #include "hardware/sync.h"
 
-#define ESP_FAST __attribute__((section(".time_critical.esporas")))
-#include "esporas_engine.h"
-#include "esporas_gains.h"
+#define ESP_FAST __attribute__((section(".time_critical.sureste")))
+#include "sureste_engine.h"
+#include "sureste_gains.h"
 
 static const uint MEL_AUDIO = 1;
 static const uint MEL_IRQ = 2;
@@ -298,7 +298,7 @@ static float displaced(float p1) {
 
 // IN1 plays the sound (first instrument of a pair); IN2 plays an accented note
 // (second instrument of a pair). Both together: two notes on the same sample.
-// Scales of the Esporas instrument menu (index.html), in cents from the root.
+// Scales of the Sureste instrument menu (index.html), in cents from the root.
 struct Scale { uint8_t n; float c[7]; };
 static const Scale SC_KURD = {7, {0, 200, 300, 500, 700, 800, 1000}};
 static const Scale SC_SLEN = {5, {0, 240, 480, 720, 960}};

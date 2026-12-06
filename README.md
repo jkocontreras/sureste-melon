@@ -1,6 +1,8 @@
-# Esporas
+# Sureste
 
-Esporas turns the Melon into an instrument with sounds from the Esporas bank, grouped in families. Each family covers several related instruments, and P1 moves the timbre from one end to the other. There are six families: lamellophones, gamelan, handpan, bars, box strings, and harps and zithers. Each hit plays one note, and earlier notes keep ringing while they fade. Up to four notes can sound at once.
+Sureste gathers sounds from the global south and the east: Asia-Pacific, the Orient and South America.
+
+Sureste turns the Melon into an instrument with sounds from the Sureste bank, grouped in families. Each family covers several related instruments, and P1 moves the timbre from one end to the other. There are six families: lamellophones, gamelan, handpan, bars, box strings, and harps and zithers. Each hit plays one note, and earlier notes keep ringing while they fade. Up to four notes can sound at once.
 
 Spanish version: [MANUAL.md](MANUAL.md).
 
@@ -90,7 +92,7 @@ An example with a clock divider: the fast output to IN1 and the slow one to IN2.
 
 ## Scales
 
-Each family has its own scale, the same one its instrument uses in Esporas. Notes that arrive through the CV snap to that scale. Some scales, such as slendro, equiheptatonic and shur, have notes that do not exist on a piano.
+Each family has its own scale, the same one its instrument uses in Sureste. Notes that arrive through the CV snap to that scale. Some scales, such as slendro, equiheptatonic and shur, have notes that do not exist on a piano.
 
 ### Choosing the scale
 
@@ -160,14 +162,14 @@ The module remembers the family, the scale of each family and the tonic when it 
 
 1. Take the Melon out of the rack or disconnect its power. Do not connect USB and the rack at the same time.
 2. Hold the **B** button of the board and connect the USB cable to the computer.
-3. A new disk appears. Copy the file `esporas.uf2` onto it.
+3. A new disk appears. Copy the file `sureste.uf2` onto it.
 4. The board restarts by itself with the new firmware.
 
 A printable A5 manual is in [manual-a5.en.pdf](manual-a5.en.pdf) (Spanish: [manual-a5.pdf](manual-a5.pdf)).
 
 ## Technical notes
 
-The engines run in real time at 36,621 Hz on the second core: modal resonators, Karplus-Strong strings and a resonator bank for the bars. Four voices use between 25 % and 72 % of the audio budget, depending on the family. The sources of the sounds and their calibration tables are in `esporas_engine.h` and `esporas_gains.h`; `dev/calib.cpp` regenerates the gain table. Compile with the `rp2040:rp2040:seeed_xiao_rp2350:freq=200,opt=Optimize2` board of the Earle Philhower core. Sending `b` over the USB serial port prints the cost of each family, and `B` prints it along the whole travel of P1.
+The engines run in real time at 36,621 Hz on the second core: modal resonators, Karplus-Strong strings and a resonator bank for the bars. Four voices use between 25 % and 72 % of the audio budget, depending on the family. The sources of the sounds and their calibration tables are in `sureste_engine.h` and `sureste_gains.h`; `dev/calib.cpp` regenerates the gain table. Compile with the `rp2040:rp2040:seeed_xiao_rp2350:freq=200,opt=Optimize2` board of the Earle Philhower core. Sending `b` over the USB serial port prints the cost of each family, and `B` prints it along the whole travel of P1.
 
 ## License
 
@@ -175,4 +177,4 @@ MIT, see [LICENSE](LICENSE). Third-party credits and licenses are in [NOTICE.md]
 
 ## Author
 
-Sounds from the Esporas bank, by Joaquín Contreras Soto. Melon module by wgd modular, based on the MOD2 by HAGIWO. The audio output comes from the String Mouth firmware by s0ca. The resonator bank of the bars is based on Rings by Mutable Instruments (Emilie Gillet, MIT license).
+Sounds from the Sureste bank, by Joaquín Contreras Soto. Melon module by wgd modular, based on the MOD2 by HAGIWO. The audio output comes from the String Mouth firmware by s0ca. The resonator bank of the bars is based on Rings by Mutable Instruments (Emilie Gillet, MIT license).

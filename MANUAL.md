@@ -1,6 +1,8 @@
-# Esporas para Melon
+# Sureste para Melon
 
-Este firmware convierte el Melon en un instrumento con sonidos de Esporas organizados en familias. Cada familia es un instrumento amplio: P1 recorre su timbre de un extremo al otro. Hay seis familias: lamelófonos, gamelán, handpan, barras, cuerdas de caja y arpas y cítaras. Cada golpe toca una nota, y las notas anteriores siguen sonando mientras se apagan. Pueden sonar hasta cuatro notas a la vez. La versión en inglés está en [README.md](README.md).
+Sureste reúne sonidos del sur global y del este: Asia-Pacífico, Oriente y Sudamérica.
+
+Este firmware convierte el Melon en un instrumento con sonidos de Sureste organizados en familias. Cada familia es un instrumento amplio: P1 recorre su timbre de un extremo al otro. Hay seis familias: lamelófonos, gamelán, handpan, barras, cuerdas de caja y arpas y cítaras. Cada golpe toca una nota, y las notas anteriores siguen sonando mientras se apagan. Pueden sonar hasta cuatro notas a la vez. La versión en inglés está en [README.md](README.md).
 
 ## Controles
 
@@ -88,7 +90,7 @@ Un ejemplo con un divisor de clock: la salida rápida a IN1 y la lenta a IN2. As
 
 ## Escalas
 
-Cada familia tiene su escala, la misma que usa su instrumento en Esporas. Las notas que llegan por CV se ajustan a esa escala. Algunas escalas, como slendro, equiheptatónica y shur, tienen notas que no existen en el piano.
+Cada familia tiene su escala, la misma que usa su instrumento en Sureste. Las notas que llegan por CV se ajustan a esa escala. Algunas escalas, como slendro, equiheptatónica y shur, tienen notas que no existen en el piano.
 
 ### Elegir la escala
 
@@ -158,12 +160,12 @@ El módulo recuerda la familia, la escala de cada familia y la tónica al apagar
 
 1. Saca el Melon del rack o desconecta su alimentación. No conectes USB y rack al mismo tiempo.
 2. Mantén apretado el botón **B** de la placa y conecta el cable USB al computador.
-3. Aparece un disco nuevo. Copia ahí el archivo `esporas.uf2`.
+3. Aparece un disco nuevo. Copia ahí el archivo `sureste.uf2`.
 4. La placa se reinicia sola con el firmware nuevo.
 
 ## Créditos
 
-Sonidos del banco de Esporas, de Joaquín Contreras Soto. Módulo Melon de wgd modular, basado en el MOD2 de HAGIWO. La salida de audio parte del firmware String Mouth, de s0ca.
+Sonidos del banco de Sureste, de Joaquín Contreras Soto. Módulo Melon de wgd modular, basado en el MOD2 de HAGIWO. La salida de audio parte del firmware String Mouth, de s0ca.
 
 ## Licencia
 

@@ -1,11 +1,11 @@
 # Third-party notices
 
-The Esporas code in this folder is released under the MIT license (see `LICENSE`). It uses ideas and
+The Sureste code in this folder is released under the MIT license (see `LICENSE`). It uses ideas and
 code from the projects below, which keep their own copyright.
 
 ## Rings (Mutable Instruments)
 
-The resonator bank of the bars family (`setupRings` in `esporas_engine.h`) follows the resonator of
+The resonator bank of the bars family (`setupRings` in `sureste_engine.h`) follows the resonator of
 Rings by Mutable Instruments (`rings/dsp/resonator.cc`), including its stiffness table.
 
     Copyright 2015 Emilie Gillet.
@@ -30,9 +30,9 @@ Rings by Mutable Instruments (`rings/dsp/resonator.cc`), including its stiffness
 
 ## String Mouth (s0ca) and the HAGIWO MOD2
 
-The audio output stage of `esporas.ino` (PWM output on the XIAO RP2350) comes from the String Mouth
-firmware by s0ca, written for the MOD2 by HAGIWO. The String Mouth repository does not state a
-license. Before publishing this repository, ask s0ca for permission or rewrite that stage.
+The audio output stage of `sureste.ino` (PWM output on the XIAO RP2350) comes from the String Mouth
+firmware by s0ca, written for the MOD2 by HAGIWO. String Mouth is released under CC0 1.0 (public
+domain), see `string_mouth/README.md`.
 
 ## Karplus-Strong strings
 
