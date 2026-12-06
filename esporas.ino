@@ -75,7 +75,7 @@ static const float FS = (float)F_CPU / (IRQ_WRAP + 1);
 // level is written at the very start of the interrupt (the sample computed in the previous one), so the output
 // timing does not depend on how long each interrupt takes. AUDIO_SYNC 0: the original stage (wrap 1023, free running).
 #ifndef AUDIO_SYNC
-#define AUDIO_SYNC 0   // set to 1 (or compile with -DAUDIO_SYNC=1) for the synchronised 12-bit stage once it is confirmed by ear
+#define AUDIO_SYNC 1   // synchronized 12-bit output stage (lower noise floor); 0 = original 10-bit stage
 #endif
 #if AUDIO_SYNC
 static const int PWM_WRAP = IRQ_WRAP;
@@ -370,6 +370,17 @@ static uint32_t tonic_colour(uint8_t tonic) {
   return hsv(ORD[tonic % 12] * 30.0f, 0.55f);
 }
 
+enum : uint8_t { BM_NONE = 0, BM_SCALE, BM_TONIC };
+static bool g_btnDown = false;
+static uint32_t g_btnDownMs = 0;
+static uint8_t g_btnMode = BM_NONE;      // gesture of the current press
+static bool g_moved = false;             // the selection of this press has started
+static bool g_baseSet = false;
+static float g_baseCounts = 0.0f;
+static int g_zone = -1;                  // zone applied during this press
+static bool g_pendingNext = false;       // a short click waiting for a possible second press
+static uint32_t g_pendingAt = 0;
+
 static void play_note(bool in1, bool in2) {
   uint32_t trigUs = micros();
   delayMicroseconds(800);  // let a CV that changes with the trigger settle
@@ -380,7 +391,9 @@ static void play_note(bool in1, bool in2) {
   float p1 = readNorm(A0);
   bool axis = esp::hasAxis(esp::SOUNDS[g_instr].a);
   float vel = axis ? 1.0f : strength(p1);
-  float midi = NOTE_BOTTOM + readA2Counts() * CV_OCTAVES * 12.0f / 4095.0f;
+  // while a scale or tonic is being chosen with POT3, the note stays where POT3 was when the selection began
+  float noteCounts = (g_btnDown && g_btnMode != BM_NONE && g_baseSet) ? g_baseCounts : readA2Counts();
+  float midi = NOTE_BOTTOM + noteCounts * CV_OCTAVES * 12.0f / 4095.0f;
   float freq;
   uint8_t sel = g_scaleSel[esp::SOUNDS[g_instr].a];
   if (sel == SEL_CHROMATIC) freq = 440.0f * powf(2.0f, (roundf(midi) - 69.0f) / 12.0f);
@@ -445,16 +458,6 @@ static void save_settings_if_idle() {
 // lasts less than ARM_MS never starts a selection (a moving CV cannot eat a click).
 static const uint32_t HOLD_PREV_MS = 2000, DOUBLE_MS = 300, ARM_MS = 200;
 static const float MOVE_COUNTS = 120.0f;  // POT3 travel (of 4095) that starts a selection, ~1.7 semitones
-enum : uint8_t { BM_NONE = 0, BM_SCALE, BM_TONIC };
-static bool g_btnDown = false;
-static uint32_t g_btnDownMs = 0;
-static uint8_t g_btnMode = BM_NONE;      // gesture of the current press
-static bool g_moved = false;             // the selection of this press has started
-static bool g_baseSet = false;
-static float g_baseCounts = 0.0f;
-static int g_zone = -1;                  // zone applied during this press
-static bool g_pendingNext = false;       // a short click waiting for a possible second press
-static uint32_t g_pendingAt = 0;
 
 // Zone of POT3 counts among n, with 20 % of a zone of hysteresis around the current one.
 static int zone_of(float counts, int n, int cur) {
